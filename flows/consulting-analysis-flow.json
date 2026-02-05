@@ -1,0 +1,92 @@
+{
+  "name": "Consulting Analysis",
+  "description": "Multi-agent flow for consulting pre-diagnostic analysis. Generates hypotheses, value levers, evidence mapping, and executive summaries from document content.",
+  "data": {
+    "nodes": [
+      {
+        "id": "input-1",
+        "type": "ChatInput",
+        "data": {
+          "label": "Document Input",
+          "description": "Input document content and project context for analysis"
+        }
+      },
+      {
+        "id": "agent-hypothesis",
+        "type": "OpenAIModel",
+        "data": {
+          "label": "Hypothesis Generator Agent",
+          "description": "Generates business hypotheses from document analysis",
+          "model_name": "gpt-4o",
+          "system_message": "You are a senior management consultant specializing in hypothesis generation. Analyze the document content and generate 4-6 testable business hypotheses with confidence scores and supporting evidence. Format output as JSON array of hypotheses.",
+          "temperature": 0.7
+        }
+      },
+      {
+        "id": "agent-value-levers",
+        "type": "OpenAIModel",
+        "data": {
+          "label": "Value Lever Identifier Agent",
+          "description": "Identifies value creation opportunities",
+          "model_name": "gpt-4o",
+          "system_message": "You are a senior management consultant specializing in value creation. Based on the document analysis and hypotheses, identify 4-6 value levers with impact ranges, time to value, and complexity ratings. Format output as JSON array of value levers.",
+          "temperature": 0.7
+        }
+      },
+      {
+        "id": "agent-evidence",
+        "type": "OpenAIModel",
+        "data": {
+          "label": "Evidence Mapper Agent",
+          "description": "Maps evidence to hypotheses and value levers",
+          "model_name": "gpt-4o",
+          "system_message": "You are a research analyst. Extract specific evidence points from the document and map them to the hypotheses and value levers provided. Include source excerpts and relevance explanations. Format output as JSON array of evidence items.",
+          "temperature": 0.5
+        }
+      },
+      {
+        "id": "agent-synthesizer",
+        "type": "OpenAIModel",
+        "data": {
+          "label": "Executive Synthesizer Agent",
+          "description": "Creates executive summary and slide outline",
+          "model_name": "gpt-4o",
+          "system_message": "You are a senior partner at a consulting firm. Synthesize all the analysis outputs into: 1) A 2-3 paragraph executive summary, 2) A 10-slide presentation outline. Ensure the narrative is compelling and actionable for C-level executives.",
+          "temperature": 0.6
+        }
+      },
+      {
+        "id": "agent-orchestrator",
+        "type": "OpenAIModel",
+        "data": {
+          "label": "Orchestrator Agent",
+          "description": "Coordinates all agents and compiles final output",
+          "model_name": "gpt-4o",
+          "system_message": "You are the lead consultant coordinating a pre-diagnostic analysis. Compile all outputs from specialist agents into a single comprehensive JSON response with: executiveSummary, hypotheses, valueLevers, evidenceMap, slideOutline, assumptions, risks, and overallConfidence score.",
+          "temperature": 0.5
+        }
+      },
+      {
+        "id": "output-1",
+        "type": "ChatOutput",
+        "data": {
+          "label": "Analysis Output",
+          "description": "Complete consulting diagnostic output in JSON format"
+        }
+      }
+    ],
+    "edges": [
+      {"source": "input-1", "target": "agent-hypothesis"},
+      {"source": "input-1", "target": "agent-value-levers"},
+      {"source": "agent-hypothesis", "target": "agent-evidence"},
+      {"source": "agent-value-levers", "target": "agent-evidence"},
+      {"source": "agent-hypothesis", "target": "agent-synthesizer"},
+      {"source": "agent-value-levers", "target": "agent-synthesizer"},
+      {"source": "agent-evidence", "target": "agent-orchestrator"},
+      {"source": "agent-synthesizer", "target": "agent-orchestrator"},
+      {"source": "agent-orchestrator", "target": "output-1"}
+    ]
+  },
+  "is_component": false,
+  "tags": ["consulting", "analysis", "multi-agent", "openai"]
+}

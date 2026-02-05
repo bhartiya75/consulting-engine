@@ -1,10 +1,10 @@
 # Consulting Artifact Engine
 
-AI-powered consulting diagnostic platform that generates hypotheses, value levers, executive insights, and slide outlines from document analysis.
+AI-powered consulting diagnostic platform using **Langflow multi-agent workflows** to generate hypotheses, value levers, executive insights, and slide outlines from document analysis.
 
 ## Overview
 
-This platform helps consulting teams compress discovery time for engagements by analyzing public data (annual reports, investor decks) in "pre-diagnostic" mode. The system uses AI to generate:
+This platform helps consulting teams compress discovery time for engagements by analyzing public data (annual reports, investor decks) in "pre-diagnostic" mode. The system uses **Langflow AI agents** that communicate with each other to generate:
 
 - **Hypotheses** with confidence scores and supporting evidence
 - **Value Levers** with impact ranges and implementation complexity
@@ -89,18 +89,57 @@ Required:
 - `OPENAI_API_KEY` - User's OpenAI API key for AI analysis
 - `SESSION_SECRET` - Session encryption key
 
+## Langflow Integration
+
+The platform uses Langflow for visual AI workflow building and multi-agent orchestration.
+
+### Starting Langflow Server
+
+```bash
+python langflow_server.py
+```
+
+Langflow runs on port 7860 and provides a visual UI for building and managing agent flows.
+
+### Multi-Agent Architecture
+
+Agents communicate with each other in a coordinated workflow:
+
+1. **Hypothesis Generator Agent** - Analyzes documents and generates business hypotheses
+2. **Value Lever Identifier Agent** - Identifies value creation opportunities
+3. **Evidence Mapper Agent** - Links insights to source documents
+4. **Executive Synthesizer Agent** - Creates summaries and presentation outlines
+5. **Orchestrator Agent** - Coordinates all agents and compiles final output
+
+All agents use OpenAI API internally for reasoning.
+
+### Langflow API Endpoints
+
+- `GET /api/langflow/health` - Check Langflow server status
+- `GET /api/langflow/flows` - List available flows
+- `POST /api/langflow/flows/:flowId/run` - Execute a specific flow
+
+### Flow Templates
+
+Sample flow templates are available in the `flows/` directory for importing into Langflow.
+
 ## Recent Changes
 
-- **Feb 2026**: Initial platform implementation with all core features
+- **Feb 2026**: Added Langflow multi-agent integration
+- Langflow server for visual AI workflow building
+- Multi-agent architecture with specialist consulting agents
+- Agent communication and orchestration
+- Fallback to direct OpenAI when Langflow unavailable
 - Database schema with projects, documents, runs, artifacts
 - Full frontend with 7 pages and responsive design
-- OpenAI GPT-4o integration for artifact generation
 - Human review workflow with confidence scoring
 - Zod validation on all API write endpoints
 - Tenant scoping for multi-tenant readiness
 
 ## User Preferences
 
-- Use user's own OpenAI API key (not Replit AI Integrations)
+- Use Langflow for AI agent workflows
+- Agents can communicate with each other
+- Use user's own OpenAI API key within agents
 - Professional consulting aesthetic with clean typography
 - Dark mode support throughout

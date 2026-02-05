@@ -329,12 +329,57 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== LANGFLOW ====================
+  
+  // Check Langflow health
+  app.get("/api/langflow/health", async (req: Request, res: Response) => {
+    try {
+      const isHealthy = await langflow.checkHealth();
+      res.json({ 
+        status: isHealthy ? "connected" : "disconnected",
+        url: process.env.LANGFLOW_URL || "http://127.0.0.1:7860",
+      });
+    } catch (error) {
+      res.json({ status: "disconnected", error: "Langflow not available" });
+    }
+  });
+
+  // List available Langflow flows
+  app.get("/api/langflow/flows", async (req: Request, res: Response) => {
+    try {
+      const flows = await langflow.listFlows();
+      res.json(flows);
+    } catch (error) {
+      console.error("Error listing flows:", error);
+      res.status(500).json({ error: "Failed to list flows" });
+    }
+  });
+
+  // Execute a Langflow flow
+  app.post("/api/langflow/flows/:flowId/run", async (req: Request, res: Response) => {
+    try {
+      const { flowId } = req.params;
+      const { input_value, tweaks } = req.body;
+      
+      const result = await langflow.executeFlow(flowId, {
+        input_value,
+        tweaks,
+      });
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error executing flow:", error);
+      res.status(500).json({ error: "Failed to execute flow" });
+    }
+  });
+
   return httpServer;
 }
 
 // ==================== AI ANALYSIS ENGINE ====================
 
 import OpenAI from "openai";
+import * as langflow from "./services/langflow";
 
 // Using user's own OpenAI API key
 const openai = new OpenAI({ 
@@ -366,6 +411,72 @@ async function runAnalysis(runId: number, projectId: number, mode: string) {
       progressMessage: "Extracting document content..." 
     });
 
+    // Check if Langflow is available for multi-agent processing
+    const langflowAvailable = await langflow.checkHealth();
+    
+    if (langflowAvailable) {
+      // Use Langflow multi-agent system
+      await storage.updateRun(runId, { 
+        progress: 25, 
+        progressMessage: "Langflow agents analyzing document..." 
+      });
+      
+      try {
+        const result = await langflow.runConsultingAnalysis(documentContent, {
+          clientName: project?.clientName || "Unknown",
+          industry: project?.industry || "Unknown",
+          projectName: project?.name || "Pre-Diagnostic Analysis",
+        });
+
+        // Step 4: Create executive summary (75%)
+        await storage.updateRun(runId, { 
+          progress: 75, 
+          progressMessage: "Creating executive summary..." 
+        });
+
+        // Step 5: Finalize (90%)
+        await storage.updateRun(runId, { 
+          progress: 90, 
+          progressMessage: "Finalizing artifacts..." 
+        });
+
+        // Create artifact from Langflow results
+        const artifact = await storage.createArtifact({
+          runId,
+          projectId,
+          executiveSummary: result.executiveSummary,
+          hypotheses: result.hypotheses,
+          valueLevers: result.valueLevers,
+          roadmap: [],
+          risks: result.risks,
+          assumptions: result.assumptions,
+          evidenceMap: result.evidenceMap,
+          slideOutline: result.slideOutline,
+          overallConfidence: result.overallConfidence,
+          humanReviewed: false,
+          clientReady: false,
+        });
+
+        // Complete run
+        await storage.updateRun(runId, {
+          status: "completed",
+          progress: 100,
+          progressMessage: "Analysis complete (Langflow agents)",
+          completedAt: new Date(),
+        });
+
+        await storage.updateProject(projectId, { status: "review" });
+        console.log(`Analysis completed via Langflow for run ${runId}, artifact ${artifact.id}`);
+        return;
+      } catch (langflowError) {
+        console.log("Langflow execution failed, falling back to direct OpenAI:", langflowError);
+        await storage.updateRun(runId, { 
+          progressMessage: "Falling back to direct AI analysis..." 
+        });
+      }
+    }
+
+    // Fallback: Direct OpenAI analysis
     // Step 2: Generate hypotheses (35%)
     await storage.updateRun(runId, { 
       progress: 35, 
@@ -379,7 +490,6 @@ async function runAnalysis(runId: number, projectId: number, mode: string) {
     });
 
     // Call OpenAI for comprehensive analysis
-    // the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
     const analysisPrompt = `You are a senior management consultant analyzing company documents for a pre-diagnostic assessment.
 
 COMPANY: ${project?.clientName || "Unknown"}
