@@ -356,13 +356,32 @@ export async function registerRoutes(
   });
 
   // Execute a Langflow flow
+  const flowRunSchema = z.object({
+    input_value: z.string().min(1, "Input value is required"),
+    output_type: z.string().optional(),
+    input_type: z.string().optional(),
+    tweaks: z.record(z.any()).optional(),
+  });
+
   app.post("/api/langflow/flows/:flowId/run", async (req: Request, res: Response) => {
     try {
       const { flowId } = req.params;
-      const { input_value, tweaks } = req.body;
+      
+      // Validate request body
+      const parseResult = flowRunSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid request body", 
+          details: parseResult.error.issues 
+        });
+      }
+      
+      const { input_value, output_type, input_type, tweaks } = parseResult.data;
       
       const result = await langflow.executeFlow(flowId, {
         input_value,
+        output_type,
+        input_type,
         tweaks,
       });
       

@@ -200,6 +200,186 @@ export async function chainFlows(
   return results;
 }
 
+// Agent definitions for multi-agent orchestration
+interface AgentDefinition {
+  name: string;
+  role: string;
+  systemPrompt: string;
+  outputKey: string;
+}
+
+const CONSULTING_AGENTS: AgentDefinition[] = [
+  {
+    name: "Hypothesis Generator",
+    role: "hypothesis",
+    systemPrompt: `You are a senior management consultant specializing in hypothesis generation.
+Analyze the document content and generate 4-6 testable business hypotheses.
+For each hypothesis, provide: statement, confidence (0-100), category, and supporting evidence excerpts.
+Respond with a JSON object: { "hypotheses": [...] }`,
+    outputKey: "hypotheses",
+  },
+  {
+    name: "Value Lever Identifier",
+    role: "value-levers",
+    systemPrompt: `You are a senior management consultant specializing in value creation.
+Based on the document analysis, identify 4-6 value levers.
+For each lever, provide: name, description, impactLow, impactHigh, timeToValue, complexity (1-5).
+Respond with a JSON object: { "valueLevers": [...] }`,
+    outputKey: "valueLevers",
+  },
+  {
+    name: "Evidence Mapper",
+    role: "evidence",
+    systemPrompt: `You are a research analyst specializing in evidence mapping.
+Extract specific evidence points from the document and map them to insights.
+For each evidence item: quote, source, relevance, linkedTo (hypothesis or lever name).
+Respond with a JSON object: { "evidenceMap": [...] }`,
+    outputKey: "evidenceMap",
+  },
+  {
+    name: "Executive Synthesizer",
+    role: "synthesizer",
+    systemPrompt: `You are a senior partner at a consulting firm.
+Synthesize the analysis into an executive summary and presentation outline.
+Provide: executiveSummary (2-3 paragraphs), slideOutline (10 slides with title and bullets).
+Respond with a JSON object: { "executiveSummary": "...", "slideOutline": [...] }`,
+    outputKey: "synthesis",
+  },
+];
+
+// Required output keys with validation rules
+const OUTPUT_REQUIREMENTS = {
+  hypotheses: { type: "array", minLength: 1 },
+  valueLevers: { type: "array", minLength: 1 },
+  evidenceMap: { type: "array", minLength: 0 }, // Can be empty if no direct quotes
+  executiveSummary: { type: "string", minLength: 50 },
+  slideOutline: { type: "array", minLength: 1 },
+};
+
+// Validate a single output field
+function validateOutput(key: string, value: any): string | null {
+  const req = OUTPUT_REQUIREMENTS[key as keyof typeof OUTPUT_REQUIREMENTS];
+  if (!req) return null;
+  
+  if (req.type === "array") {
+    if (!Array.isArray(value)) return `${key} must be an array`;
+    if (value.length < req.minLength) return `${key} must have at least ${req.minLength} items`;
+  } else if (req.type === "string") {
+    if (typeof value !== "string") return `${key} must be a string`;
+    if (value.length < req.minLength) return `${key} must be at least ${req.minLength} characters`;
+  }
+  return null;
+}
+
+// Execute multi-agent analysis by chaining agent flows (strict mode)
+async function runMultiAgentChain(
+  documentContent: string,
+  projectContext: { clientName: string; industry: string; projectName: string }
+): Promise<any> {
+  const flows = await listFlows();
+  
+  if (flows.length === 0) {
+    throw new Error("No Langflow flows available. Cannot execute multi-agent chain.");
+  }
+  
+  // Pre-check: All agent flows must exist
+  const missingAgentFlows: string[] = [];
+  for (const agent of CONSULTING_AGENTS) {
+    const agentFlow = flows.find(f => 
+      f.name.toLowerCase().includes(agent.role) || 
+      f.name.toLowerCase().includes(agent.name.toLowerCase())
+    );
+    if (!agentFlow) {
+      missingAgentFlows.push(`${agent.name} (${agent.role})`);
+    }
+  }
+  
+  if (missingAgentFlows.length > 0) {
+    throw new Error(
+      `Missing required agent flows: ${missingAgentFlows.join(", ")}. ` +
+      `Cannot run multi-agent chain. Falling back to direct AI.`
+    );
+  }
+  
+  const results: Record<string, any> = {};
+  const errors: string[] = [];
+  
+  const contextPrefix = `
+CLIENT: ${projectContext.clientName}
+INDUSTRY: ${projectContext.industry}
+PROJECT: ${projectContext.projectName}
+
+DOCUMENT CONTENT:
+${documentContent}
+`;
+
+  // Execute each agent flow in sequence, passing accumulated context
+  for (const agent of CONSULTING_AGENTS) {
+    const agentFlow = flows.find(f => 
+      f.name.toLowerCase().includes(agent.role) || 
+      f.name.toLowerCase().includes(agent.name.toLowerCase())
+    )!; // Safe because we pre-checked
+
+    try {
+      // Build input with system prompt and accumulated context
+      const accumulatedContext = Object.keys(results).length > 0
+        ? `\n\nPREVIOUS AGENT OUTPUTS:\n${JSON.stringify(results, null, 2)}`
+        : "";
+      
+      // Pass agent's system prompt in input to ensure deterministic behavior
+      const agentInput = `${agent.systemPrompt}\n\n${contextPrefix}${accumulatedContext}`;
+      
+      const response = await executeFlow(agentFlow.id, {
+        input_value: agentInput,
+        output_type: "chat",
+        input_type: "chat",
+        tweaks: {
+          system_prompt: agent.systemPrompt,
+          agent_role: agent.role,
+        },
+      });
+      
+      const parsed = parseJsonResult<any>(response);
+      if (parsed) {
+        Object.assign(results, parsed);
+      } else {
+        errors.push(`Agent ${agent.name} returned unparseable output`);
+      }
+    } catch (flowError) {
+      errors.push(`Agent ${agent.name} failed: ${flowError}`);
+    }
+  }
+  
+  // Validate all required outputs are present and valid
+  const validationErrors: string[] = [];
+  
+  for (const key of Object.keys(OUTPUT_REQUIREMENTS)) {
+    if (!(key in results)) {
+      validationErrors.push(`Missing required output: ${key}`);
+      continue;
+    }
+    
+    const error = validateOutput(key, results[key]);
+    if (error) {
+      validationErrors.push(error);
+    }
+  }
+  
+  if (validationErrors.length > 0) {
+    throw new Error(
+      `Multi-agent chain output validation failed: ${validationErrors.join("; ")}. ` +
+      `Agent errors: ${errors.join("; ")}. Falling back to direct AI.`
+    );
+  }
+  
+  // Log any partial failures for debugging
+  if (errors.length > 0) {
+    console.warn("Multi-agent chain partial failures:", errors);
+  }
+  
+  return results;
+}
+
 // Run consulting analysis through Langflow agents
 export async function runConsultingAnalysis(
   documentContent: string,
@@ -282,8 +462,26 @@ Respond in valid JSON format.
       risks: [],
       overallConfidence: 50,
     };
-  } catch (error) {
-    // If flow doesn't exist or fails, throw error to fallback to direct OpenAI
-    throw error;
+  } catch (flowError) {
+    // Fallback: Try multi-agent chain if named flow doesn't exist
+    console.log("Named flow not found, attempting multi-agent chain:", flowError);
+    
+    try {
+      const chainResult = await runMultiAgentChain(documentContent, projectContext);
+      
+      return {
+        executiveSummary: chainResult.executiveSummary || "",
+        hypotheses: chainResult.hypotheses || [],
+        valueLevers: chainResult.valueLevers || [],
+        evidenceMap: chainResult.evidenceMap || [],
+        slideOutline: chainResult.slideOutline || [],
+        assumptions: chainResult.assumptions || [],
+        risks: chainResult.risks || [],
+        overallConfidence: chainResult.overallConfidence || 55,
+      };
+    } catch (chainError) {
+      // Both approaches failed, throw to trigger OpenAI fallback
+      throw new Error(`Langflow execution failed: ${flowError}. Chain fallback also failed: ${chainError}`);
+    }
   }
 }
