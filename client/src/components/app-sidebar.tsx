@@ -5,7 +5,8 @@ import {
   FileText, 
   Settings,
   Zap,
-  TrendingUp
+  TrendingUp,
+  Workflow
 } from "lucide-react";
 import {
   Sidebar,
@@ -38,6 +39,11 @@ const workbenchItems = [
     title: "New Analysis",
     url: "/projects/new",
     icon: Zap,
+  },
+  {
+    title: "Agent Workflows",
+    url: "/langflow",
+    icon: Workflow,
   },
 ];
 
