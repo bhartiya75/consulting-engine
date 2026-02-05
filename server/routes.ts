@@ -593,15 +593,26 @@ export async function registerRoutes(
   });
 
   // Webhook for OpenClaw to trigger Langflow analysis
+  // Requires X-Webhook-Secret header for authentication
+  const WEBHOOK_SECRET = process.env.OPENCLAW_WEBHOOK_SECRET || "consulting-engine-webhook-secret";
+  
+  const ALLOWED_FLOWS = ["consulting-analysis", "hypothesis-generator", "value-lever-identifier", "executive-synthesizer"];
+  
   const webhookSchema = z.object({
     action: z.string(),
-    input: z.string(),
+    input: z.string().max(10000, "Input too long"),
     flow: z.string().optional(),
     projectId: z.number().optional(),
   });
 
   app.post("/api/openclaw/webhook", async (req: Request, res: Response) => {
     try {
+      // Verify webhook secret
+      const providedSecret = req.headers["x-webhook-secret"];
+      if (providedSecret !== WEBHOOK_SECRET) {
+        return res.status(401).json({ error: "Unauthorized: Invalid webhook secret" });
+      }
+
       const parseResult = webhookSchema.safeParse(req.body);
       if (!parseResult.success) {
         return res.status(400).json({
@@ -611,6 +622,11 @@ export async function registerRoutes(
       }
 
       const { action, input, flow, projectId } = parseResult.data;
+      
+      // Validate flow ID if provided
+      if (flow && !ALLOWED_FLOWS.includes(flow)) {
+        return res.status(400).json({ error: "Invalid flow ID. Allowed flows: " + ALLOWED_FLOWS.join(", ") });
+      }
 
       if (action === "analyze") {
         // Trigger Langflow multi-agent analysis

@@ -22,6 +22,8 @@ This platform helps consulting teams compress discovery time for engagements by 
   - `project-detail.tsx` - Project overview with documents, runs, artifacts
   - `artifact-viewer.tsx` - Comprehensive artifact viewing with tabs
   - `run-progress.tsx` - Real-time analysis progress tracking
+  - `langflow.tsx` - Langflow agent workflow management
+  - `openclaw.tsx` - OpenClaw messaging integration management
 - `client/src/components/` - Reusable components
   - `app-sidebar.tsx` - Navigation sidebar
   - `theme-toggle.tsx` - Dark/light mode toggle
@@ -123,15 +125,46 @@ All agents use OpenAI API internally for reasoning.
 
 Sample flow templates are available in the `flows/` directory for importing into Langflow.
 
+## OpenClaw Integration
+
+OpenClaw provides a personal AI assistant with multi-platform messaging support (Discord, Telegram, WhatsApp, Slack, and 50+ platforms).
+
+### OpenClaw Gateway
+
+The gateway runs on port 18789 and can be started/stopped from the OpenClaw management page at `/openclaw`.
+
+### OpenClaw API Endpoints
+
+- `GET /api/openclaw/health` - Check OpenClaw gateway status
+- `POST /api/openclaw/start` - Start the OpenClaw gateway
+- `POST /api/openclaw/stop` - Stop the OpenClaw gateway
+- `POST /api/openclaw/webhook` - Trigger Langflow analysis from messaging platforms (requires X-Webhook-Secret header)
+
+### Webhook Authentication
+
+Set `OPENCLAW_WEBHOOK_SECRET` environment variable to secure the webhook endpoint. Include the secret in the `X-Webhook-Secret` header when calling the webhook.
+
+### Allowed Flow IDs for Webhook
+
+- `consulting-analysis` - Full consulting diagnostic
+- `hypothesis-generator` - Generate hypotheses
+- `value-lever-identifier` - Identify value levers
+- `executive-synthesizer` - Create executive summaries
+
 ## Recent Changes
 
+- **Feb 2026**: Added OpenClaw messaging platform integration
+- OpenClaw gateway for Discord/Telegram/WhatsApp/Slack connectivity
+- Webhook endpoint for triggering Langflow analysis from messaging
+- Authenticated webhook with X-Webhook-Secret header
+- Flow ID validation for security
 - **Feb 2026**: Added Langflow multi-agent integration
 - Langflow server for visual AI workflow building
 - Multi-agent architecture with specialist consulting agents
 - Agent communication and orchestration
 - Fallback to direct OpenAI when Langflow unavailable
 - Database schema with projects, documents, runs, artifacts
-- Full frontend with 7 pages and responsive design
+- Full frontend with 8 pages and responsive design
 - Human review workflow with confidence scoring
 - Zod validation on all API write endpoints
 - Tenant scoping for multi-tenant readiness

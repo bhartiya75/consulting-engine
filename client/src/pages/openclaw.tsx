@@ -19,7 +19,11 @@ import {
   Terminal,
   Zap,
   Shield,
-  Globe
+  Globe,
+  Gamepad2,
+  Send,
+  Smartphone,
+  Briefcase
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -34,25 +38,25 @@ interface OpenClawHealth {
 const MESSAGING_PLATFORMS = [
   {
     name: "Discord",
-    icon: "🎮",
+    icon: Gamepad2,
     description: "Connect to Discord servers and DMs",
     setupCommand: "openclaw pairing discord",
   },
   {
     name: "Telegram",
-    icon: "✈️",
+    icon: Send,
     description: "Connect to Telegram chats and groups",
     setupCommand: "openclaw pairing telegram",
   },
   {
     name: "WhatsApp",
-    icon: "💬",
+    icon: Smartphone,
     description: "Connect to WhatsApp conversations",
     setupCommand: "openclaw pairing whatsapp",
   },
   {
     name: "Slack",
-    icon: "💼",
+    icon: Briefcase,
     description: "Connect to Slack workspaces",
     setupCommand: "openclaw pairing slack",
   },
@@ -184,7 +188,7 @@ export default function OpenClawPage() {
                 Checking...
               </Badge>
             ) : isRunning ? (
-              <Badge variant="default" className="bg-green-600" data-testid="badge-status-running">
+              <Badge variant="default" data-testid="badge-status-running">
                 <CheckCircle2 className="h-3 w-3 mr-1" />
                 Running
               </Badge>
@@ -286,7 +290,7 @@ export default function OpenClawPage() {
               <Card key={feature.title} data-testid={`card-feature-${feature.title.toLowerCase().replace(/\s+/g, '-')}`}>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg flex items-center gap-2">
-                    <feature.icon className="h-5 w-5 text-primary" />
+                    <feature.icon className="h-5 w-5" />
                     {feature.title}
                   </CardTitle>
                 </CardHeader>
@@ -304,7 +308,7 @@ export default function OpenClawPage() {
               <Card key={platform.name} data-testid={`card-platform-${platform.name.toLowerCase()}`}>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg flex items-center gap-2">
-                    <span className="text-2xl">{platform.icon}</span>
+                    <platform.icon className="h-5 w-5" />
                     {platform.name}
                   </CardTitle>
                   <CardDescription>{platform.description}</CardDescription>
@@ -368,7 +372,10 @@ export default function OpenClawPage() {
 export async function analyzeDocument(input: string) {
   const response = await fetch('${webhookUrl}', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 
+      'Content-Type': 'application/json',
+      'X-Webhook-Secret': process.env.OPENCLAW_WEBHOOK_SECRET 
+    },
     body: JSON.stringify({
       action: 'analyze',
       input: input,
@@ -378,10 +385,13 @@ export async function analyzeDocument(input: string) {
   return response.json();
 }`}
                 </pre>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Set <code className="bg-muted px-1 rounded">OPENCLAW_WEBHOOK_SECRET</code> environment variable for secure webhook authentication.
+                </p>
               </div>
 
               <div className="flex items-start gap-3 p-4 border rounded-md">
-                <Globe className="h-5 w-5 text-primary mt-0.5" />
+                <Globe className="h-5 w-5 mt-0.5" />
                 <div>
                   <p className="text-sm font-medium">How it works</p>
                   <p className="text-sm text-muted-foreground mt-1">
