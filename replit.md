@@ -1,0 +1,106 @@
+# Consulting Artifact Engine
+
+AI-powered consulting diagnostic platform that generates hypotheses, value levers, executive insights, and slide outlines from document analysis.
+
+## Overview
+
+This platform helps consulting teams compress discovery time for engagements by analyzing public data (annual reports, investor decks) in "pre-diagnostic" mode. The system uses AI to generate:
+
+- **Hypotheses** with confidence scores and supporting evidence
+- **Value Levers** with impact ranges and implementation complexity
+- **Executive Summaries** synthesizing key findings
+- **Slide Outlines** for client presentations
+- **Evidence Maps** linking insights to source documents
+
+## Project Architecture
+
+### Frontend (React + Vite)
+- `client/src/pages/` - Main application pages
+  - `dashboard.tsx` - Overview with stats and recent projects
+  - `projects-list.tsx` - Project listing with filters
+  - `project-new.tsx` - Multi-step project creation wizard
+  - `project-detail.tsx` - Project overview with documents, runs, artifacts
+  - `artifact-viewer.tsx` - Comprehensive artifact viewing with tabs
+  - `run-progress.tsx` - Real-time analysis progress tracking
+- `client/src/components/` - Reusable components
+  - `app-sidebar.tsx` - Navigation sidebar
+  - `theme-toggle.tsx` - Dark/light mode toggle
+  - `ui/` - shadcn/ui component library
+
+### Backend (Express + TypeScript)
+- `server/routes.ts` - API endpoints with Zod validation
+- `server/storage.ts` - Database storage layer
+- `server/seed.ts` - Demo data seeding
+- `server/services/google-drive.ts` - Google Drive integration
+
+### Database (PostgreSQL)
+- `shared/schema.ts` - Drizzle ORM schema with:
+  - `users` - User accounts (multi-tenant ready)
+  - `projects` - Client engagements with tenant isolation
+  - `documents` - Uploaded/linked documents
+  - `runs` - Analysis execution records
+  - `artifacts` - Generated consulting artifacts
+
+## Key Features
+
+1. **Pre-Diagnostic Mode**: Analyzes publicly available data to generate preliminary hypotheses
+2. **Human Review Workflow**: Mark artifacts as reviewed and client-ready
+3. **Confidence Scoring**: Each hypothesis and value lever includes AI confidence levels
+4. **Evidence Mapping**: Link insights to specific document sources and pages
+5. **Multi-tenant Architecture**: Built with tenant_id for future scalability
+
+## Running the Application
+
+The application runs on port 5000 with:
+```bash
+npm run dev
+```
+
+## API Endpoints
+
+### Projects
+- `GET /api/projects` - List all projects
+- `GET /api/projects/:id` - Get project details
+- `POST /api/projects` - Create new project
+- `PATCH /api/projects/:id` - Update project
+- `DELETE /api/projects/:id` - Delete project
+
+### Documents
+- `GET /api/projects/:id/documents` - List project documents
+- `POST /api/projects/:id/documents` - Add document
+- `PATCH /api/documents/:id` - Update document
+- `DELETE /api/documents/:id` - Delete document
+
+### Runs (Analysis)
+- `GET /api/projects/:id/runs` - List analysis runs
+- `GET /api/runs/:id` - Get run status
+- `POST /api/projects/:id/runs` - Start new analysis
+
+### Artifacts
+- `GET /api/projects/:id/artifacts` - List project artifacts
+- `GET /api/artifacts/:id` - Get artifact details
+- `GET /api/runs/:id/artifact` - Get artifact by run
+- `PATCH /api/artifacts/:id` - Update artifact (human review)
+
+## Environment Variables
+
+Required:
+- `DATABASE_URL` - PostgreSQL connection string (auto-configured)
+- `OPENAI_API_KEY` - User's OpenAI API key for AI analysis
+- `SESSION_SECRET` - Session encryption key
+
+## Recent Changes
+
+- **Feb 2026**: Initial platform implementation with all core features
+- Database schema with projects, documents, runs, artifacts
+- Full frontend with 7 pages and responsive design
+- OpenAI GPT-4o integration for artifact generation
+- Human review workflow with confidence scoring
+- Zod validation on all API write endpoints
+- Tenant scoping for multi-tenant readiness
+
+## User Preferences
+
+- Use user's own OpenAI API key (not Replit AI Integrations)
+- Professional consulting aesthetic with clean typography
+- Dark mode support throughout

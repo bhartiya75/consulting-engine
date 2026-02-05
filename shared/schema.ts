@@ -1,8 +1,9 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { sql, relations } from "drizzle-orm";
+import { pgTable, text, varchar, serial, integer, timestamp, jsonb, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Users table for authentication
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
@@ -16,3 +17,217 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// Chat models for AI integrations (required by chat storage)
+export const conversations = pgTable("conversations", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// Projects - each consulting engagement
+export const projects = pgTable("projects", {
+  id: serial("id").primaryKey(),
+  tenantId: varchar("tenant_id").default("default").notNull(),
+  name: text("name").notNull(),
+  clientName: text("client_name").notNull(),
+  industry: text("industry"),
+  description: text("description"),
+  mode: text("mode").notNull().default("pre"), // "pre" = public data pre-diagnostic, "deep" = private data deep diagnostic
+  status: text("status").notNull().default("draft"), // draft, intake, analyzing, review, complete
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const projectsRelations = relations(projects, ({ many }) => ({
+  documents: many(documents),
+  runs: many(runs),
+}));
+
+// Documents - files attached to projects (from Google Drive)
+export const documents = pgTable("documents", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mimeType: text("mime_type"),
+  driveFileId: text("drive_file_id"),
+  driveWebViewLink: text("drive_web_view_link"),
+  size: integer("size"),
+  content: text("content"), // extracted text content
+  status: text("status").notNull().default("pending"), // pending, processing, ready, error
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const documentsRelations = relations(documents, ({ one }) => ({
+  project: one(projects, {
+    fields: [documents.projectId],
+    references: [projects.id],
+  }),
+}));
+
+// Runs - each analysis run for a project
+export const runs = pgTable("runs", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  mode: text("mode").notNull(), // "pre" or "deep"
+  status: text("status").notNull().default("pending"), // pending, running, completed, failed
+  progress: integer("progress").default(0),
+  progressMessage: text("progress_message"),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const runsRelations = relations(runs, ({ one, many }) => ({
+  project: one(projects, {
+    fields: [runs.projectId],
+    references: [projects.id],
+  }),
+  artifacts: many(artifacts),
+}));
+
+// Artifacts - the output of analysis runs
+export const artifacts = pgTable("artifacts", {
+  id: serial("id").primaryKey(),
+  runId: integer("run_id").notNull().references(() => runs.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  
+  // Core artifact content as structured JSON
+  executiveSummary: text("executive_summary"),
+  hypotheses: jsonb("hypotheses").$type<Hypothesis[]>().default([]),
+  valueLevers: jsonb("value_levers").$type<ValueLever[]>().default([]),
+  roadmap: jsonb("roadmap").$type<RoadmapItem[]>().default([]),
+  risks: jsonb("risks").$type<Risk[]>().default([]),
+  assumptions: jsonb("assumptions").$type<Assumption[]>().default([]),
+  evidenceMap: jsonb("evidence_map").$type<Evidence[]>().default([]),
+  slideOutline: jsonb("slide_outline").$type<SlideOutline[]>().default([]),
+  
+  // Metadata
+  overallConfidence: integer("overall_confidence").default(0), // 0-100
+  humanReviewed: boolean("human_reviewed").default(false),
+  clientReady: boolean("client_ready").default(false),
+  reviewNotes: text("review_notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const artifactsRelations = relations(artifacts, ({ one }) => ({
+  run: one(runs, {
+    fields: [artifacts.runId],
+    references: [runs.id],
+  }),
+  project: one(projects, {
+    fields: [artifacts.projectId],
+    references: [projects.id],
+  }),
+}));
+
+// Type definitions for artifact JSON fields
+export interface Hypothesis {
+  id: string;
+  statement: string;
+  category: string;
+  confidence: number; // 0-100
+  evidence: string[];
+  assumptions: string[];
+}
+
+export interface ValueLever {
+  id: string;
+  name: string;
+  category: string;
+  potentialImpact: string;
+  impactRange: { low: number; high: number };
+  timeToValue: string;
+  complexity: "low" | "medium" | "high";
+  confidence: number;
+  evidence: string[];
+}
+
+export interface RoadmapItem {
+  id: string;
+  phase: number;
+  title: string;
+  description: string;
+  duration: string;
+  dependencies: string[];
+  deliverables: string[];
+}
+
+export interface Risk {
+  id: string;
+  description: string;
+  category: string;
+  likelihood: "low" | "medium" | "high";
+  impact: "low" | "medium" | "high";
+  mitigation: string;
+}
+
+export interface Assumption {
+  id: string;
+  statement: string;
+  category: string;
+  validated: boolean;
+  validationMethod: string;
+  source: string;
+}
+
+export interface Evidence {
+  id: string;
+  source: string;
+  documentId?: number;
+  excerpt: string;
+  page?: number;
+  relevance: string;
+  linkedHypotheses: string[];
+  linkedLevers: string[];
+}
+
+export interface SlideOutline {
+  slideNumber: number;
+  title: string;
+  keyPoints: string[];
+  visualSuggestion: string;
+}
+
+// Insert schemas
+export const insertProjectSchema = createInsertSchema(projects).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertDocumentSchema = createInsertSchema(documents).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertRunSchema = createInsertSchema(runs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertArtifactSchema = createInsertSchema(artifacts).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Types
+export type Project = typeof projects.$inferSelect;
+export type InsertProject = z.infer<typeof insertProjectSchema>;
+export type Document = typeof documents.$inferSelect;
+export type InsertDocument = z.infer<typeof insertDocumentSchema>;
+export type Run = typeof runs.$inferSelect;
+export type InsertRun = z.infer<typeof insertRunSchema>;
+export type Artifact = typeof artifacts.$inferSelect;
+export type InsertArtifact = z.infer<typeof insertArtifactSchema>;
+export type Conversation = typeof conversations.$inferSelect;
+export type Message = typeof messages.$inferSelect;

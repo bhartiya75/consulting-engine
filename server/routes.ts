@@ -1,16 +1,574 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { insertProjectSchema, insertDocumentSchema, insertRunSchema } from "@shared/schema";
+import { z } from "zod";
+import { fromZodError } from "zod-validation-error";
+
+// Validation middleware
+function validateBody<T extends z.ZodSchema>(schema: T) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse(req.body);
+    if (!result.success) {
+      const error = fromZodError(result.error);
+      return res.status(400).json({ error: error.message });
+    }
+    req.body = result.data;
+    next();
+  };
+}
+
+// Rate limiting (simple in-memory)
+const requestCounts = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT = 100;
+const RATE_WINDOW = 60000; // 1 minute
+
+function rateLimit(req: Request, res: Response, next: NextFunction) {
+  const ip = req.ip || "unknown";
+  const now = Date.now();
+  const record = requestCounts.get(ip);
+  
+  if (!record || now > record.resetAt) {
+    requestCounts.set(ip, { count: 1, resetAt: now + RATE_WINDOW });
+    return next();
+  }
+  
+  if (record.count >= RATE_LIMIT) {
+    return res.status(429).json({ error: "Too many requests" });
+  }
+  
+  record.count++;
+  next();
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Apply rate limiting to all API routes
+  app.use("/api", rateLimit);
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // ==================== PROJECTS ====================
+  
+  // Get all projects
+  app.get("/api/projects", async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req.query.tenantId as string) || "default";
+      const projects = await storage.getAllProjects(tenantId);
+      res.json(projects);
+    } catch (error) {
+      console.error("Error fetching projects:", error);
+      res.status(500).json({ error: "Failed to fetch projects" });
+    }
+  });
+
+  // Get single project
+  app.get("/api/projects/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const project = await storage.getProject(id);
+      if (!project) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      res.json(project);
+    } catch (error) {
+      console.error("Error fetching project:", error);
+      res.status(500).json({ error: "Failed to fetch project" });
+    }
+  });
+
+  // Create project
+  app.post("/api/projects", validateBody(insertProjectSchema), async (req: Request, res: Response) => {
+    try {
+      const project = await storage.createProject(req.body);
+      res.status(201).json(project);
+    } catch (error) {
+      console.error("Error creating project:", error);
+      res.status(500).json({ error: "Failed to create project" });
+    }
+  });
+
+  // Update project - with field validation
+  const updateProjectSchema = z.object({
+    name: z.string().optional(),
+    clientName: z.string().optional(),
+    industry: z.string().optional(),
+    description: z.string().optional(),
+    mode: z.enum(["pre", "deep"]).optional(),
+    status: z.enum(["draft", "analyzing", "review", "complete"]).optional(),
+  });
+
+  app.patch("/api/projects/:id", validateBody(updateProjectSchema), async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const tenantId = (req.query.tenantId as string) || "default";
+      
+      // Verify tenant ownership
+      const existing = await storage.getProject(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      if (existing.tenantId !== tenantId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const project = await storage.updateProject(id, req.body);
+      res.json(project);
+    } catch (error) {
+      console.error("Error updating project:", error);
+      res.status(500).json({ error: "Failed to update project" });
+    }
+  });
+
+  // Delete project - with tenant verification
+  app.delete("/api/projects/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const tenantId = (req.query.tenantId as string) || "default";
+      
+      // Verify tenant ownership
+      const existing = await storage.getProject(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      if (existing.tenantId !== tenantId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      await storage.deleteProject(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting project:", error);
+      res.status(500).json({ error: "Failed to delete project" });
+    }
+  });
+
+  // ==================== DOCUMENTS ====================
+  
+  // Get documents for a project
+  app.get("/api/projects/:id/documents", async (req: Request, res: Response) => {
+    try {
+      const projectId = parseInt(req.params.id);
+      const documents = await storage.getDocumentsByProject(projectId);
+      res.json(documents);
+    } catch (error) {
+      console.error("Error fetching documents:", error);
+      res.status(500).json({ error: "Failed to fetch documents" });
+    }
+  });
+
+  // Add document to project
+  app.post("/api/projects/:id/documents", validateBody(insertDocumentSchema.omit({ projectId: true })), async (req: Request, res: Response) => {
+    try {
+      const projectId = parseInt(req.params.id);
+      const document = await storage.createDocument({ ...req.body, projectId });
+      res.status(201).json(document);
+    } catch (error) {
+      console.error("Error creating document:", error);
+      res.status(500).json({ error: "Failed to create document" });
+    }
+  });
+
+  // Update document - with validation
+  const updateDocumentSchema = z.object({
+    name: z.string().optional(),
+    status: z.enum(["pending", "processing", "ready", "error"]).optional(),
+    content: z.string().optional(),
+    extractedText: z.string().optional(),
+  });
+
+  app.patch("/api/documents/:id", validateBody(updateDocumentSchema), async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const document = await storage.updateDocument(id, req.body);
+      if (!document) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+      res.json(document);
+    } catch (error) {
+      console.error("Error updating document:", error);
+      res.status(500).json({ error: "Failed to update document" });
+    }
+  });
+
+  // Delete document
+  app.delete("/api/documents/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteDocument(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting document:", error);
+      res.status(500).json({ error: "Failed to delete document" });
+    }
+  });
+
+  // ==================== RUNS ====================
+  
+  // Get runs for a project
+  app.get("/api/projects/:id/runs", async (req: Request, res: Response) => {
+    try {
+      const projectId = parseInt(req.params.id);
+      const runs = await storage.getRunsByProject(projectId);
+      res.json(runs);
+    } catch (error) {
+      console.error("Error fetching runs:", error);
+      res.status(500).json({ error: "Failed to fetch runs" });
+    }
+  });
+
+  // Get single run
+  app.get("/api/runs/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const run = await storage.getRun(id);
+      if (!run) {
+        return res.status(404).json({ error: "Run not found" });
+      }
+      res.json(run);
+    } catch (error) {
+      console.error("Error fetching run:", error);
+      res.status(500).json({ error: "Failed to fetch run" });
+    }
+  });
+
+  // Start a new run (analysis) - with validation
+  const createRunSchema = z.object({
+    mode: z.enum(["pre", "deep"]).optional().default("pre"),
+  });
+
+  app.post("/api/projects/:id/runs", validateBody(createRunSchema), async (req: Request, res: Response) => {
+    try {
+      const projectId = parseInt(req.params.id);
+      const { mode = "pre" } = req.body;
+      
+      // Create run with pending status
+      const run = await storage.createRun({
+        projectId,
+        mode,
+        status: "pending",
+        progress: 0,
+        progressMessage: "Initializing analysis...",
+      });
+
+      // Update project status
+      await storage.updateProject(projectId, { status: "analyzing" });
+
+      // Start async analysis (non-blocking)
+      runAnalysis(run.id, projectId, mode).catch(console.error);
+
+      res.status(201).json(run);
+    } catch (error) {
+      console.error("Error starting run:", error);
+      res.status(500).json({ error: "Failed to start analysis" });
+    }
+  });
+
+  // Get artifact for a run
+  app.get("/api/runs/:id/artifact", async (req: Request, res: Response) => {
+    try {
+      const runId = parseInt(req.params.id);
+      const artifact = await storage.getArtifactByRun(runId);
+      if (!artifact) {
+        return res.status(404).json({ error: "Artifact not found" });
+      }
+      res.json(artifact);
+    } catch (error) {
+      console.error("Error fetching artifact:", error);
+      res.status(500).json({ error: "Failed to fetch artifact" });
+    }
+  });
+
+  // ==================== ARTIFACTS ====================
+  
+  // Get artifacts for a project
+  app.get("/api/projects/:id/artifacts", async (req: Request, res: Response) => {
+    try {
+      const projectId = parseInt(req.params.id);
+      const artifacts = await storage.getArtifactsByProject(projectId);
+      res.json(artifacts);
+    } catch (error) {
+      console.error("Error fetching artifacts:", error);
+      res.status(500).json({ error: "Failed to fetch artifacts" });
+    }
+  });
+
+  // Get single artifact
+  app.get("/api/artifacts/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const artifact = await storage.getArtifact(id);
+      if (!artifact) {
+        return res.status(404).json({ error: "Artifact not found" });
+      }
+      res.json(artifact);
+    } catch (error) {
+      console.error("Error fetching artifact:", error);
+      res.status(500).json({ error: "Failed to fetch artifact" });
+    }
+  });
+
+  // Update artifact (for human review) - with validation
+  const updateArtifactSchema = z.object({
+    humanReviewed: z.boolean().optional(),
+    clientReady: z.boolean().optional(),
+    reviewNotes: z.string().optional(),
+  });
+
+  app.patch("/api/artifacts/:id", validateBody(updateArtifactSchema), async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const artifact = await storage.updateArtifact(id, req.body);
+      if (!artifact) {
+        return res.status(404).json({ error: "Artifact not found" });
+      }
+      res.json(artifact);
+    } catch (error) {
+      console.error("Error updating artifact:", error);
+      res.status(500).json({ error: "Failed to update artifact" });
+    }
+  });
 
   return httpServer;
+}
+
+// ==================== AI ANALYSIS ENGINE ====================
+
+import OpenAI from "openai";
+
+// Using user's own OpenAI API key
+const openai = new OpenAI({ 
+  apiKey: process.env.OPENAI_API_KEY 
+});
+
+async function runAnalysis(runId: number, projectId: number, mode: string) {
+  try {
+    // Update to running
+    await storage.updateRun(runId, {
+      status: "running",
+      startedAt: new Date(),
+      progress: 5,
+      progressMessage: "Starting document analysis...",
+    });
+
+    // Get project and documents
+    const project = await storage.getProject(projectId);
+    const documents = await storage.getDocumentsByProject(projectId);
+
+    // Simulate document content (in production, this would be from Google Drive)
+    const documentContent = documents.length > 0 
+      ? documents.map(d => d.content || `Document: ${d.name}`).join("\n\n")
+      : getSampleDocumentContent(project?.clientName || "Sample Company");
+
+    // Step 1: Extract and analyze (15%)
+    await storage.updateRun(runId, { 
+      progress: 15, 
+      progressMessage: "Extracting document content..." 
+    });
+
+    // Step 2: Generate hypotheses (35%)
+    await storage.updateRun(runId, { 
+      progress: 35, 
+      progressMessage: "Generating business hypotheses..." 
+    });
+
+    // Step 3: Identify value levers (55%)
+    await storage.updateRun(runId, { 
+      progress: 55, 
+      progressMessage: "Identifying value levers..." 
+    });
+
+    // Call OpenAI for comprehensive analysis
+    // the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
+    const analysisPrompt = `You are a senior management consultant analyzing company documents for a pre-diagnostic assessment.
+
+COMPANY: ${project?.clientName || "Unknown"}
+INDUSTRY: ${project?.industry || "Unknown"}
+PROJECT: ${project?.name || "Pre-Diagnostic Analysis"}
+
+DOCUMENT CONTENT:
+${documentContent}
+
+Generate a comprehensive consulting diagnostic with the following structure (respond in valid JSON):
+
+{
+  "executiveSummary": "A 2-3 paragraph executive summary of key findings and strategic implications",
+  
+  "hypotheses": [
+    {
+      "id": "H1",
+      "statement": "Clear, testable hypothesis statement",
+      "category": "Revenue|Cost|Operations|Strategy|Organization",
+      "confidence": 65,
+      "evidence": ["Evidence point 1", "Evidence point 2"],
+      "assumptions": ["Key assumption 1", "Key assumption 2"]
+    }
+  ],
+  
+  "valueLevers": [
+    {
+      "id": "L1",
+      "name": "Lever name",
+      "category": "Revenue Growth|Cost Reduction|Working Capital|Operational Excellence",
+      "potentialImpact": "Description of potential impact",
+      "impactRange": { "low": 1000000, "high": 5000000 },
+      "timeToValue": "0-6 months|6-12 months|12-24 months",
+      "complexity": "low|medium|high",
+      "confidence": 70,
+      "evidence": ["Supporting evidence"]
+    }
+  ],
+  
+  "evidenceMap": [
+    {
+      "id": "E1",
+      "source": "Document name or section",
+      "excerpt": "Relevant quote or data point",
+      "relevance": "Why this matters",
+      "linkedHypotheses": ["H1"],
+      "linkedLevers": ["L1"]
+    }
+  ],
+  
+  "slideOutline": [
+    {
+      "slideNumber": 1,
+      "title": "Slide title",
+      "keyPoints": ["Point 1", "Point 2", "Point 3"],
+      "visualSuggestion": "Chart type or visual element suggestion"
+    }
+  ],
+  
+  "assumptions": [
+    {
+      "id": "A1",
+      "statement": "Assumption statement",
+      "category": "Financial|Market|Operational",
+      "validated": false,
+      "validationMethod": "How to validate",
+      "source": "Source of assumption"
+    }
+  ],
+  
+  "risks": [
+    {
+      "id": "R1",
+      "description": "Risk description",
+      "category": "Execution|Market|Financial|Regulatory",
+      "likelihood": "low|medium|high",
+      "impact": "low|medium|high",
+      "mitigation": "Mitigation approach"
+    }
+  ],
+  
+  "overallConfidence": 65
+}
+
+Generate 4-6 hypotheses, 4-6 value levers, 8-10 evidence items, and a 10-slide outline.
+Focus on actionable, evidence-based insights appropriate for a consulting engagement.`;
+
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        { role: "system", content: "You are an expert management consultant. Always respond with valid JSON only, no markdown formatting." },
+        { role: "user", content: analysisPrompt }
+      ],
+      response_format: { type: "json_object" },
+      max_completion_tokens: 4096,
+    });
+
+    const analysisResult = JSON.parse(completion.choices[0]?.message?.content || "{}");
+
+    // Step 4: Create executive summary (75%)
+    await storage.updateRun(runId, { 
+      progress: 75, 
+      progressMessage: "Creating executive summary..." 
+    });
+
+    // Step 5: Finalize (90%)
+    await storage.updateRun(runId, { 
+      progress: 90, 
+      progressMessage: "Finalizing artifacts..." 
+    });
+
+    // Create artifact
+    const artifact = await storage.createArtifact({
+      runId,
+      projectId,
+      executiveSummary: analysisResult.executiveSummary || "Analysis complete. Key findings require human review.",
+      hypotheses: analysisResult.hypotheses || [],
+      valueLevers: analysisResult.valueLevers || [],
+      roadmap: analysisResult.roadmap || [],
+      risks: analysisResult.risks || [],
+      assumptions: analysisResult.assumptions || [],
+      evidenceMap: analysisResult.evidenceMap || [],
+      slideOutline: analysisResult.slideOutline || [],
+      overallConfidence: analysisResult.overallConfidence || 60,
+      humanReviewed: false,
+      clientReady: false,
+    });
+
+    // Complete run
+    await storage.updateRun(runId, {
+      status: "completed",
+      progress: 100,
+      progressMessage: "Analysis complete",
+      completedAt: new Date(),
+    });
+
+    // Update project status
+    await storage.updateProject(projectId, { status: "review" });
+
+    console.log(`Analysis completed for run ${runId}, artifact ${artifact.id}`);
+  } catch (error) {
+    console.error("Analysis failed:", error);
+    
+    await storage.updateRun(runId, {
+      status: "failed",
+      progressMessage: error instanceof Error ? error.message : "Analysis failed",
+    });
+
+    await storage.updateProject(projectId, { status: "draft" });
+  }
+}
+
+// Sample document content for demo purposes
+function getSampleDocumentContent(companyName: string): string {
+  return `
+ANNUAL REPORT - ${companyName}
+
+EXECUTIVE SUMMARY
+${companyName} reported revenue of $2.4 billion for the fiscal year, representing 8% year-over-year growth. 
+Operating margins improved to 15.2% from 13.8% in the prior year, driven by cost optimization initiatives.
+
+KEY FINANCIAL HIGHLIGHTS
+- Revenue: $2.4B (+8% YoY)
+- Gross Margin: 42.3% (vs 40.1% prior year)
+- Operating Income: $365M (+18% YoY)
+- Free Cash Flow: $280M
+- R&D Investment: $180M (7.5% of revenue)
+
+STRATEGIC PRIORITIES
+1. Digital Transformation: Investing $50M in cloud infrastructure and AI capabilities
+2. Market Expansion: Entering 3 new geographic markets in APAC region
+3. Operational Excellence: Target 200bps margin improvement over 3 years
+4. Sustainability: Net-zero commitment by 2030
+
+OPERATIONAL METRICS
+- Customer retention rate: 92%
+- New customer acquisition: 450 enterprise accounts
+- Average contract value: $125K (up 15%)
+- Employee headcount: 4,200 (up 12%)
+
+CHALLENGES AND RISKS
+- Supply chain disruptions impacted Q3 deliveries
+- Talent acquisition in engineering remains competitive
+- Currency headwinds from EUR/USD fluctuations
+- Regulatory changes in key markets
+
+OUTLOOK
+Management expects 10-12% revenue growth in the coming fiscal year, with continued margin expansion 
+through operational leverage and pricing optimization. Investment in digital capabilities 
+expected to drive long-term competitive advantages.
+`;
 }

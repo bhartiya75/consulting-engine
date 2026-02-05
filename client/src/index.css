@@ -43,9 +43,9 @@
   --chart-3: 142 76% 36%;
   --chart-4: 43 96% 42%;
   --chart-5: 27 87% 52%;
-  --font-sans: Open Sans, sans-serif;
-  --font-serif: Georgia, serif;
-  --font-mono: Menlo, monospace;
+  --font-sans: "Inter", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
   --radius: .5rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(210 15% 20% / 0.05);
   --shadow-xs: 0px 2px 0px 0px hsl(210 15% 20% / 0.08);
