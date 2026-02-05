@@ -5,9 +5,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { 
   Activity, 
   Play, 
@@ -173,7 +173,7 @@ export default function LangflowPage() {
                 Disconnected
               </Badge>
             )}
-            <span className="text-sm text-muted-foreground">
+            <span className="text-sm text-muted-foreground" data-testid="text-server-url">
               {health?.url || "http://127.0.0.1:7860"}
             </span>
           </div>
@@ -289,18 +289,18 @@ export default function LangflowPage() {
                 <Card key={flow.id} data-testid={`card-flow-${flow.id}`}>
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between">
-                      <CardTitle className="text-lg">{flow.name}</CardTitle>
-                      <Badge variant={flow.is_component ? "secondary" : "default"}>
+                      <CardTitle className="text-lg" data-testid={`text-flow-name-${flow.id}`}>{flow.name}</CardTitle>
+                      <Badge variant={flow.is_component ? "secondary" : "default"} data-testid={`badge-flow-type-${flow.id}`}>
                         {flow.is_component ? "Component" : "Flow"}
                       </Badge>
                     </div>
                     {flow.description && (
-                      <CardDescription>{flow.description}</CardDescription>
+                      <CardDescription data-testid={`text-flow-description-${flow.id}`}>{flow.description}</CardDescription>
                     )}
                   </CardHeader>
                   <CardContent>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-muted-foreground" data-testid={`text-flow-id-${flow.id}`}>
                         ID: {flow.id}
                       </span>
                       <Button
@@ -353,20 +353,24 @@ export default function LangflowPage() {
                 <>
                   <div className="space-y-2">
                     <Label htmlFor="flow-select">Select Flow</Label>
-                    <select
-                      id="flow-select"
-                      className="w-full h-10 px-3 rounded-md border border-input bg-background"
+                    <Select
                       value={selectedFlowId || ""}
-                      onChange={(e) => setSelectedFlowId(e.target.value || null)}
-                      data-testid="select-flow"
+                      onValueChange={(value) => {
+                        setSelectedFlowId(value || null);
+                        setTestResult(null);
+                      }}
                     >
-                      <option value="">Select a flow...</option>
-                      {flows?.map((flow) => (
-                        <option key={flow.id} value={flow.id}>
-                          {flow.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger id="flow-select" data-testid="select-flow">
+                        <SelectValue placeholder="Select a flow..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {flows?.map((flow) => (
+                          <SelectItem key={flow.id} value={flow.id} data-testid={`select-flow-item-${flow.id}`}>
+                            {flow.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div className="space-y-2">
