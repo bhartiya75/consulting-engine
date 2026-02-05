@@ -10,6 +10,11 @@ import { spawn, ChildProcess } from "child_process";
 let langflowProcess: ChildProcess | null = null;
 let langflowStarting = false;
 
+// Track OpenClaw gateway process
+let openclawProcess: ChildProcess | null = null;
+let openclawStarting = false;
+const OPENCLAW_PORT = 18789;
+
 // Validation middleware
 function validateBody<T extends z.ZodSchema>(schema: T) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -490,6 +495,157 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== OPENCLAW ====================
+
+  // Check OpenClaw health
+  app.get("/api/openclaw/health", async (req: Request, res: Response) => {
+    try {
+      const isRunning = openclawProcess !== null && !openclawProcess.killed;
+      res.json({
+        status: isRunning ? "running" : "stopped",
+        port: isRunning ? OPENCLAW_PORT : undefined,
+        processRunning: isRunning,
+        starting: openclawStarting,
+      });
+    } catch (error) {
+      res.json({ status: "stopped", error: "OpenClaw not available" });
+    }
+  });
+
+  // Start OpenClaw gateway
+  app.post("/api/openclaw/start", async (req: Request, res: Response) => {
+    try {
+      if (openclawProcess && !openclawProcess.killed) {
+        return res.json({ success: true, message: "OpenClaw gateway is already running" });
+      }
+
+      if (openclawStarting) {
+        return res.json({ success: true, message: "OpenClaw gateway is starting" });
+      }
+
+      openclawStarting = true;
+
+      // Start OpenClaw gateway using npx
+      openclawProcess = spawn("npx", ["openclaw", "gateway", "--port", String(OPENCLAW_PORT), "--verbose"], {
+        cwd: process.cwd(),
+        detached: false,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+
+      openclawProcess.stdout?.on("data", (data) => {
+        console.log("[OpenClaw]", data.toString().trim());
+      });
+
+      openclawProcess.stderr?.on("data", (data) => {
+        console.error("[OpenClaw Error]", data.toString().trim());
+      });
+
+      openclawProcess.on("close", (code) => {
+        console.log(`OpenClaw process exited with code ${code}`);
+        openclawProcess = null;
+        openclawStarting = false;
+      });
+
+      openclawProcess.on("error", (err) => {
+        console.error("Failed to start OpenClaw:", err);
+        openclawProcess = null;
+        openclawStarting = false;
+      });
+
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      openclawStarting = false;
+
+      res.json({
+        success: true,
+        message: "OpenClaw gateway starting. Run 'openclaw onboard' to configure.",
+        port: OPENCLAW_PORT,
+        pid: openclawProcess?.pid,
+      });
+    } catch (error) {
+      openclawStarting = false;
+      console.error("Error starting OpenClaw:", error);
+      res.status(500).json({ error: "Failed to start OpenClaw gateway" });
+    }
+  });
+
+  // Stop OpenClaw gateway
+  app.post("/api/openclaw/stop", async (req: Request, res: Response) => {
+    try {
+      if (!openclawProcess || openclawProcess.killed) {
+        return res.json({ success: true, message: "OpenClaw gateway is not running" });
+      }
+
+      openclawProcess.kill("SIGTERM");
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      if (openclawProcess && !openclawProcess.killed) {
+        openclawProcess.kill("SIGKILL");
+      }
+
+      openclawProcess = null;
+      openclawStarting = false;
+
+      res.json({ success: true, message: "OpenClaw gateway stopped" });
+    } catch (error) {
+      console.error("Error stopping OpenClaw:", error);
+      res.status(500).json({ error: "Failed to stop OpenClaw gateway" });
+    }
+  });
+
+  // Webhook for OpenClaw to trigger Langflow analysis
+  const webhookSchema = z.object({
+    action: z.string(),
+    input: z.string(),
+    flow: z.string().optional(),
+    projectId: z.number().optional(),
+  });
+
+  app.post("/api/openclaw/webhook", async (req: Request, res: Response) => {
+    try {
+      const parseResult = webhookSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({
+          error: "Invalid webhook payload",
+          details: parseResult.error.issues,
+        });
+      }
+
+      const { action, input, flow, projectId } = parseResult.data;
+
+      if (action === "analyze") {
+        // Trigger Langflow multi-agent analysis
+        const isLangflowHealthy = await langflow.checkHealth();
+
+        if (isLangflowHealthy && flow) {
+          // Use Langflow if available
+          const result = await langflow.executeFlow(flow, {
+            input_value: input,
+            output_type: "chat",
+            input_type: "chat",
+          });
+          return res.json({
+            success: true,
+            source: "langflow",
+            result,
+          });
+        } else {
+          // Fallback to direct OpenAI analysis
+          const result = await runConsultingAnalysis(input);
+          return res.json({
+            success: true,
+            source: "openai-direct",
+            result,
+          });
+        }
+      }
+
+      res.json({ success: true, message: "Webhook received", action });
+    } catch (error) {
+      console.error("Error processing webhook:", error);
+      res.status(500).json({ error: "Failed to process webhook" });
+    }
+  });
+
   return httpServer;
 }
 
@@ -502,6 +658,33 @@ import * as langflow from "./services/langflow";
 const openai = new OpenAI({ 
   apiKey: process.env.OPENAI_API_KEY 
 });
+
+// Quick consulting analysis for webhook calls
+async function runConsultingAnalysis(input: string): Promise<any> {
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o",
+    messages: [
+      {
+        role: "system",
+        content: `You are a consulting analyst. Analyze the provided information and generate:
+1. Key hypotheses with confidence scores (0-100%)
+2. Value levers with impact ranges
+3. A brief executive summary
+
+Format your response as JSON with keys: hypotheses, valueLevers, executiveSummary`
+      },
+      {
+        role: "user",
+        content: input
+      }
+    ],
+    response_format: { type: "json_object" },
+    max_tokens: 2000,
+  });
+
+  const content = response.choices[0]?.message?.content || "{}";
+  return JSON.parse(content);
+}
 
 async function runAnalysis(runId: number, projectId: number, mode: string) {
   try {

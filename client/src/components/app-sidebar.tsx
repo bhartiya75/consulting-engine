@@ -6,7 +6,8 @@ import {
   Settings,
   Zap,
   TrendingUp,
-  Workflow
+  Workflow,
+  Bot
 } from "lucide-react";
 import {
   Sidebar,
@@ -44,6 +45,11 @@ const workbenchItems = [
     title: "Agent Workflows",
     url: "/langflow",
     icon: Workflow,
+  },
+  {
+    title: "OpenClaw Assistant",
+    url: "/openclaw",
+    icon: Bot,
   },
 ];
 

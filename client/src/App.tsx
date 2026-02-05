@@ -15,6 +15,7 @@ import ProjectDetail from "@/pages/project-detail";
 import ArtifactViewer from "@/pages/artifact-viewer";
 import RunProgress from "@/pages/run-progress";
 import LangflowPage from "@/pages/langflow";
+import OpenClawPage from "@/pages/openclaw";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -27,6 +28,7 @@ function Router() {
       <Route path="/projects/:id/runs/:runId" component={RunProgress} />
       <Route path="/projects/:id/artifacts/:artifactId" component={ArtifactViewer} />
       <Route path="/langflow" component={LangflowPage} />
+      <Route path="/openclaw" component={OpenClawPage} />
       <Route component={NotFound} />
     </Switch>
   );
