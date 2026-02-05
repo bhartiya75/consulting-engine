@@ -4,6 +4,11 @@ import { storage } from "./storage";
 import { insertProjectSchema, insertDocumentSchema, insertRunSchema } from "@shared/schema";
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
+import { spawn, ChildProcess } from "child_process";
+
+// Track Langflow server process
+let langflowProcess: ChildProcess | null = null;
+let langflowStarting = false;
 
 // Validation middleware
 function validateBody<T extends z.ZodSchema>(schema: T) {
@@ -338,9 +343,102 @@ export async function registerRoutes(
       res.json({ 
         status: isHealthy ? "connected" : "disconnected",
         url: process.env.LANGFLOW_URL || "http://127.0.0.1:7860",
+        processRunning: langflowProcess !== null && !langflowProcess.killed,
+        starting: langflowStarting,
       });
     } catch (error) {
-      res.json({ status: "disconnected", error: "Langflow not available" });
+      res.json({ 
+        status: "disconnected", 
+        error: "Langflow not available",
+        processRunning: langflowProcess !== null && !langflowProcess.killed,
+        starting: langflowStarting,
+      });
+    }
+  });
+
+  // Start Langflow server
+  app.post("/api/langflow/start", async (req: Request, res: Response) => {
+    try {
+      // Check if already running
+      if (langflowProcess && !langflowProcess.killed) {
+        return res.json({ success: true, message: "Langflow server is already running" });
+      }
+
+      if (langflowStarting) {
+        return res.json({ success: true, message: "Langflow server is starting" });
+      }
+
+      langflowStarting = true;
+
+      // Start the Langflow server
+      langflowProcess = spawn("python", ["langflow_server.py"], {
+        cwd: process.cwd(),
+        detached: false,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+
+      let startupOutput = "";
+
+      langflowProcess.stdout?.on("data", (data) => {
+        startupOutput += data.toString();
+        console.log("[Langflow]", data.toString().trim());
+      });
+
+      langflowProcess.stderr?.on("data", (data) => {
+        console.error("[Langflow Error]", data.toString().trim());
+      });
+
+      langflowProcess.on("close", (code) => {
+        console.log(`Langflow process exited with code ${code}`);
+        langflowProcess = null;
+        langflowStarting = false;
+      });
+
+      langflowProcess.on("error", (err) => {
+        console.error("Failed to start Langflow:", err);
+        langflowProcess = null;
+        langflowStarting = false;
+      });
+
+      // Wait a moment for the process to start
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      langflowStarting = false;
+
+      res.json({ 
+        success: true, 
+        message: "Langflow server starting. It may take 30-60 seconds to fully initialize.",
+        pid: langflowProcess?.pid 
+      });
+    } catch (error) {
+      langflowStarting = false;
+      console.error("Error starting Langflow:", error);
+      res.status(500).json({ error: "Failed to start Langflow server" });
+    }
+  });
+
+  // Stop Langflow server
+  app.post("/api/langflow/stop", async (req: Request, res: Response) => {
+    try {
+      if (!langflowProcess || langflowProcess.killed) {
+        return res.json({ success: true, message: "Langflow server is not running" });
+      }
+
+      langflowProcess.kill("SIGTERM");
+      
+      // Wait a moment for graceful shutdown
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      if (langflowProcess && !langflowProcess.killed) {
+        langflowProcess.kill("SIGKILL");
+      }
+
+      langflowProcess = null;
+      langflowStarting = false;
+
+      res.json({ success: true, message: "Langflow server stopped" });
+    } catch (error) {
+      console.error("Error stopping Langflow:", error);
+      res.status(500).json({ error: "Failed to stop Langflow server" });
     }
   });
 

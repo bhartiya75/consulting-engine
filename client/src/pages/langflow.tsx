@@ -21,7 +21,9 @@ import {
   Send,
   Code,
   Settings2,
-  Brain
+  Brain,
+  Power,
+  Square
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -29,6 +31,8 @@ interface LangflowHealth {
   status: "connected" | "disconnected";
   url: string;
   error?: string;
+  processRunning?: boolean;
+  starting?: boolean;
 }
 
 interface FlowInfo {
@@ -108,6 +112,50 @@ export default function LangflowPage() {
     },
   });
 
+  const startServerMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/langflow/start", {});
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Starting Langflow Server",
+        description: data.message || "Server is starting up. This may take 30-60 seconds.",
+      });
+      setTimeout(() => {
+        refetchHealth();
+      }, 5000);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to start server",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const stopServerMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/langflow/stop", {});
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Server Stopped",
+        description: data.message || "Langflow server has been stopped.",
+      });
+      refetchHealth();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to stop server",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleRunFlow = () => {
     if (!selectedFlowId || !testInput.trim()) {
       toast({
@@ -121,6 +169,8 @@ export default function LangflowPage() {
   };
 
   const isConnected = health?.status === "connected";
+  const isStarting = health?.starting || startServerMutation.isPending;
+  const isStopping = stopServerMutation.isPending;
 
   return (
     <div className="space-y-6">
@@ -177,13 +227,54 @@ export default function LangflowPage() {
               {health?.url || "http://127.0.0.1:7860"}
             </span>
           </div>
-          {!isConnected && (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            {!isConnected ? (
+              <Button
+                onClick={() => startServerMutation.mutate()}
+                disabled={isStarting}
+                data-testid="button-start-server"
+              >
+                {isStarting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Starting...
+                  </>
+                ) : (
+                  <>
+                    <Power className="h-4 w-4 mr-2" />
+                    Start Server
+                  </>
+                )}
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                onClick={() => stopServerMutation.mutate()}
+                disabled={isStopping}
+                data-testid="button-stop-server"
+              >
+                {isStopping ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Stopping...
+                  </>
+                ) : (
+                  <>
+                    <Square className="h-4 w-4 mr-2" />
+                    Stop Server
+                  </>
+                )}
+              </Button>
+            )}
+            {isStarting && (
+              <span className="text-sm text-muted-foreground">
+                Server is starting. This may take 30-60 seconds...
+              </span>
+            )}
+          </div>
+          {!isConnected && !isStarting && (
             <div className="mt-4 p-4 bg-muted rounded-md">
-              <p className="text-sm font-medium">Langflow server not running</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Start the Langflow server by running: <code className="bg-background px-2 py-1 rounded">python langflow_server.py</code>
-              </p>
-              <p className="text-sm text-muted-foreground mt-2">
+              <p className="text-sm text-muted-foreground">
                 The platform will automatically use direct OpenAI API calls as fallback when Langflow is unavailable.
               </p>
             </div>
