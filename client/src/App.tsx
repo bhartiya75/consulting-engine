@@ -9,32 +9,22 @@ import { SidebarProvider, SidebarTrigger, SidebarInset } from "@/components/ui/s
 import { AppSidebar } from "@/components/app-sidebar";
 
 import Dashboard from "@/pages/dashboard";
-import ProjectsList from "@/pages/projects-list";
-import ProjectNew from "@/pages/project-new";
-import ProjectDetail from "@/pages/project-detail";
-import ArtifactViewer from "@/pages/artifact-viewer";
-import RunProgress from "@/pages/run-progress";
-import LangflowPage from "@/pages/langflow";
-import OpenClawPage from "@/pages/openclaw";
-import TradingDashboard from "@/pages/trading-dashboard";
+import AnalysisPage from "@/pages/analysis";
 import TickersPage from "@/pages/tickers";
 import TradingOrdersPage from "@/pages/trading-orders";
+import LangflowPage from "@/pages/langflow";
+import OpenClawPage from "@/pages/openclaw";
 import NotFound from "@/pages/not-found";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
-      <Route path="/projects" component={ProjectsList} />
-      <Route path="/projects/new" component={ProjectNew} />
-      <Route path="/projects/:id" component={ProjectDetail} />
-      <Route path="/projects/:id/runs/:runId" component={RunProgress} />
-      <Route path="/projects/:id/artifacts/:artifactId" component={ArtifactViewer} />
+      <Route path="/analysis" component={AnalysisPage} />
+      <Route path="/watchlist" component={TickersPage} />
+      <Route path="/orders" component={TradingOrdersPage} />
       <Route path="/langflow" component={LangflowPage} />
       <Route path="/openclaw" component={OpenClawPage} />
-      <Route path="/trading" component={TradingDashboard} />
-      <Route path="/trading/tickers" component={TickersPage} />
-      <Route path="/trading/orders" component={TradingOrdersPage} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -41,6 +41,7 @@ export default function TickersPage() {
 
   const { data: tickers, isLoading } = useQuery<Ticker[]>({
     queryKey: ["/api/tickers"],
+    refetchInterval: 5000,
   });
 
   const { data: searchResults, isFetching: isSearching } = useQuery<Array<{ symbol: string; name: string; exchange: string }>>({
@@ -178,9 +179,9 @@ export default function TickersPage() {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-2 text-sm">
-                <AlertCircle className="h-4 w-4 text-muted-foreground shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-muted-foreground shrink-0" />
                 <p className="text-muted-foreground">
-                  After adding a ticker, click <strong>Pull Data</strong> to fetch financial statements, key metrics, and price history from FMP.
+                  Financial data is <strong>auto-fetched</strong> when you add a ticker. Use Refresh to update data later.
                 </p>
               </div>
             </CardContent>
@@ -233,12 +234,15 @@ export default function TickersPage() {
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-semibold text-lg" data-testid={`text-ticker-symbol-${ticker.id}`}>{ticker.symbol}</span>
                             {ticker.exchange && <Badge variant="outline" className="text-xs">{ticker.exchange}</Badge>}
-                            {ticker.lastDataPull && (
-                              <Badge variant="secondary" className="text-xs">
-                                <Database className="h-3 w-3 mr-1" />
-                                Data loaded
-                              </Badge>
-                            )}
+                            <Badge
+                              variant={ticker.dataStatus === "ready" ? "secondary" : ticker.dataStatus === "error" ? "destructive" : "outline"}
+                              className="text-xs"
+                            >
+                              {ticker.dataStatus === "fetching" && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
+                              {ticker.dataStatus === "ready" && <Database className="h-3 w-3 mr-1" />}
+                              {ticker.dataStatus === "error" && <AlertCircle className="h-3 w-3 mr-1" />}
+                              {ticker.dataStatus === "ready" ? "Data Ready" : ticker.dataStatus === "fetching" ? "Fetching..." : ticker.dataStatus === "error" ? "Error" : "Pending"}
+                            </Badge>
                           </div>
                           <p className="text-sm text-muted-foreground mt-1">{ticker.companyName}</p>
                           <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground flex-wrap">

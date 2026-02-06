@@ -213,7 +213,19 @@ export const tickers = pgTable("tickers", {
   price: real("price"),
   changesPercentage: real("changes_percentage"),
   isActive: boolean("is_active").default(true).notNull(),
+  dataStatus: text("data_status").notNull().default("pending"),
   lastDataPull: timestamp("last_data_pull"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const analyses = pgTable("analyses", {
+  id: serial("id").primaryKey(),
+  tickerId: integer("ticker_id").notNull().references(() => tickers.id, { onDelete: "cascade" }),
+  analysisType: text("analysis_type").notNull(),
+  question: text("question"),
+  result: text("result"),
+  status: text("status").notNull().default("pending"),
+  confidence: integer("confidence"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -221,6 +233,14 @@ export const tickersRelations = relations(tickers, ({ many }) => ({
   financialData: many(financialData),
   priceHistory: many(priceHistory),
   tradingSignals: many(tradingSignals),
+  analyses: many(analyses),
+}));
+
+export const analysesRelations = relations(analyses, ({ one }) => ({
+  ticker: one(tickers, {
+    fields: [analyses.tickerId],
+    references: [tickers.id],
+  }),
 }));
 
 export const financialData = pgTable("financial_data", {
@@ -315,27 +335,6 @@ export const ibkrOrdersRelations = relations(ibkrOrders, ({ one }) => ({
 // INSERT SCHEMAS
 // ─────────────────────────────────────────
 
-export const insertProjectSchema = createInsertSchema(projects).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-});
-
-export const insertDocumentSchema = createInsertSchema(documents).omit({
-  id: true,
-  createdAt: true,
-});
-
-export const insertRunSchema = createInsertSchema(runs).omit({
-  id: true,
-  createdAt: true,
-});
-
-export const insertArtifactSchema = createInsertSchema(artifacts).omit({
-  id: true,
-  createdAt: true,
-});
-
 export const insertTickerSchema = createInsertSchema(tickers).omit({
   id: true,
   createdAt: true,
@@ -357,18 +356,19 @@ export const insertIbkrOrderSchema = createInsertSchema(ibkrOrders).omit({
   updatedAt: true,
 });
 
+export const insertAnalysisSchema = createInsertSchema(analyses).omit({
+  id: true,
+  createdAt: true,
+});
+
 // ─────────────────────────────────────────
 // TYPES
 // ─────────────────────────────────────────
 
 export type Project = typeof projects.$inferSelect;
-export type InsertProject = z.infer<typeof insertProjectSchema>;
 export type Document = typeof documents.$inferSelect;
-export type InsertDocument = z.infer<typeof insertDocumentSchema>;
 export type Run = typeof runs.$inferSelect;
-export type InsertRun = z.infer<typeof insertRunSchema>;
 export type Artifact = typeof artifacts.$inferSelect;
-export type InsertArtifact = z.infer<typeof insertArtifactSchema>;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Ticker = typeof tickers.$inferSelect;
@@ -380,3 +380,5 @@ export type TradingSignal = typeof tradingSignals.$inferSelect;
 export type InsertTradingSignal = z.infer<typeof insertTradingSignalSchema>;
 export type IbkrOrder = typeof ibkrOrders.$inferSelect;
 export type InsertIbkrOrder = z.infer<typeof insertIbkrOrderSchema>;
+export type Analysis = typeof analyses.$inferSelect;
+export type InsertAnalysis = z.infer<typeof insertAnalysisSchema>;
