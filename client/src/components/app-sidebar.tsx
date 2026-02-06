@@ -8,6 +8,7 @@ import {
   Zap,
   ListOrdered,
   Eye,
+  Sunrise,
 } from "lucide-react";
 import {
   Sidebar,
@@ -42,6 +43,11 @@ const coreItems = [
     title: "Stock Screener",
     url: "/screener",
     icon: Search,
+  },
+  {
+    title: "Day Trading",
+    url: "/day-trading",
+    icon: Sunrise,
   },
   {
     title: "Analysis",

@@ -45,8 +45,9 @@ Production-grade multi-agent architecture with layered design:
   - `tickers.tsx` - Watchlist management (add/remove tickers, auto-fetch data)
   - `trading-orders.tsx` - Trading signals and IBKR order tracking
   - `stock-screener.tsx` - Stock screener: scan universe, preset filters, ranked results with agent scores
+  - `day-trading.tsx` - Day trading workflow: morning scan, ranked signals, order placement, exposure tracking
 - `client/src/components/` - Reusable components
-  - `app-sidebar.tsx` - Sidebar: Dashboard, Watchlist, Trading Intelligence, Stock Screener, Analysis, Orders & Signals
+  - `app-sidebar.tsx` - Sidebar: Dashboard, Watchlist, Trading Intelligence, Stock Screener, Day Trading, Analysis, Orders & Signals
   - `theme-toggle.tsx` - Dark/light mode toggle
   - `ui/` - shadcn/ui component library
 
@@ -65,6 +66,7 @@ Production-grade multi-agent architecture with layered design:
   - `guardrails.ts` - Hardcoded safety rules
   - `orchestrator.ts` - Layer 3: Combines all agents, produces final signal
 - `server/services/screener.ts` - Stock screener pipeline: FMP universe fetch, concurrent lightweight analysis (3 parallel), deterministic scoring
+- `server/services/ibkr.ts` - IBKR Client Portal Gateway API service (connects to Mac Studio gateway)
 
 ### Database (PostgreSQL)
 - `shared/schema.ts` - Drizzle ORM schema with:
@@ -132,6 +134,13 @@ Runs on port 5000.
 - `GET /api/screener/runs/:id/results` - Get results for a screener run
 - `DELETE /api/screener/runs/:id` - Delete a screener run
 
+### Day Trading
+- `POST /api/day-trading/morning-scan` - Start morning scan with preset large cap filters
+- `GET /api/day-trading/ibkr/status` - Check IBKR Client Portal Gateway connection status
+- `POST /api/day-trading/place-order` - Place order (creates DB record + sends to IBKR if connected)
+- `GET /api/day-trading/positions` - Get IBKR portfolio positions
+- `POST /api/day-trading/cancel-order` - Cancel order by DB ID
+
 ### IBKR Orders
 - `GET /api/trading/orders` - List all orders
 - `POST /api/trading/orders` - Create order
@@ -147,6 +156,8 @@ Optional:
 - `OPENAI_API_KEY` - OpenAI API key (fallback when Ollama unavailable)
 - `SESSION_SECRET` - Session encryption key
 - `OLLAMA_URL` - Ollama server URL (default: http://127.0.0.1:11434)
+- `IBKR_GATEWAY_URL` - IBKR Client Portal Gateway URL (default: https://localhost:5001)
+- `IBKR_ACCOUNT_ID` - IBKR account ID for order placement
 
 ## Sidebar Navigation
 
@@ -154,6 +165,7 @@ Optional:
 - **Watchlist** - Add/remove companies, view data status
 - **Trading Intelligence** - Multi-agent analysis with full breakdown
 - **Stock Screener** - Scan universe of stocks for top buy/sell opportunities
+- **Day Trading** - Pre-market morning scan, ranked signals, order placement, exposure tracking
 - **Analysis** - Run consulting or trading analysis on any company
 - **Orders & Signals** - Trading signals and IBKR orders
 

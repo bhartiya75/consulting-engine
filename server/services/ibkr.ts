@@ -1,20 +1,48 @@
 import https from "node:https";
+import http from "node:http";
 
 const IBKR_GATEWAY_URL = process.env.IBKR_GATEWAY_URL || "https://localhost:5001";
 const IBKR_ACCOUNT_ID = process.env.IBKR_ACCOUNT_ID || "";
 
-const sslAgent = new https.Agent({ rejectUnauthorized: false });
+function ibkrFetch(path: string, options: { method?: string; body?: string } = {}): Promise<{ ok: boolean; status: number; text: () => Promise<string>; json: () => Promise<any> }> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(`${IBKR_GATEWAY_URL}${path}`);
+    const isHttps = url.protocol === "https:";
+    const lib = isHttps ? https : http;
 
-async function ibkrFetch(path: string, options: RequestInit = {}): Promise<Response> {
-  const url = `${IBKR_GATEWAY_URL}${path}`;
-  return fetch(url, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-    // @ts-ignore - Node fetch supports agent
-    agent: sslAgent,
+    const reqOptions: https.RequestOptions = {
+      hostname: url.hostname,
+      port: url.port || (isHttps ? 443 : 80),
+      path: url.pathname + url.search,
+      method: options.method || "GET",
+      headers: { "Content-Type": "application/json" },
+      rejectAuthorized: false,
+    };
+
+    if (isHttps) {
+      (reqOptions as any).rejectUnauthorized = false;
+    }
+
+    const req = lib.request(reqOptions, (res) => {
+      let data = "";
+      res.on("data", (chunk) => { data += chunk; });
+      res.on("end", () => {
+        resolve({
+          ok: (res.statusCode || 0) >= 200 && (res.statusCode || 0) < 300,
+          status: res.statusCode || 0,
+          text: async () => data,
+          json: async () => JSON.parse(data),
+        });
+      });
+    });
+
+    req.on("error", reject);
+    req.setTimeout(5000, () => { req.destroy(); reject(new Error("timeout")); });
+
+    if (options.body) {
+      req.write(options.body);
+    }
+    req.end();
   });
 }
 
