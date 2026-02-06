@@ -5,7 +5,7 @@ import { insertTickerSchema, insertTradingSignalSchema, insertIbkrOrderSchema, i
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import * as fmp from "./services/fmp";
-import { spawn, ChildProcess } from "child_process";
+import { spawn, ChildProcess, execSync } from "child_process";
 
 let langflowProcess: ChildProcess | null = null;
 let langflowStarting = false;
@@ -53,6 +53,30 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   app.use("/api", rateLimit);
+
+  // ==================== HEALTH / VERSION ====================
+
+  const startedAt = new Date().toISOString();
+  let gitCommit = "unknown";
+  let gitBranch = "unknown";
+  let gitDate = "unknown";
+  try {
+    gitCommit = execSync("git rev-parse --short HEAD", { encoding: "utf-8" }).trim();
+    gitBranch = execSync("git rev-parse --abbrev-ref HEAD", { encoding: "utf-8" }).trim();
+    gitDate = execSync("git log -1 --format=%ci", { encoding: "utf-8" }).trim();
+  } catch {}
+
+  app.get("/api/health", (_req: Request, res: Response) => {
+    res.json({
+      status: "ok",
+      version: gitCommit,
+      branch: gitBranch,
+      lastCommitDate: gitDate,
+      serverStartedAt: startedAt,
+      environment: process.env.NODE_ENV || "development",
+      uptime: Math.floor(process.uptime()) + "s",
+    });
+  });
 
   // ==================== TICKERS ====================
 
