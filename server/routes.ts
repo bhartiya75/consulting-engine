@@ -5,6 +5,7 @@ import { insertTickerSchema, insertTradingSignalSchema, insertIbkrOrderSchema, i
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import * as fmp from "./services/fmp";
+import { runMultiAgentAnalysis } from "./services/agents/orchestrator";
 import { spawn, ChildProcess, execSync } from "child_process";
 
 let langflowProcess: ChildProcess | null = null;
@@ -769,6 +770,71 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error analyzing:", error);
       res.status(500).json({ error: "Failed to analyze" });
+    }
+  });
+
+  // ==================== MULTI-AGENT ANALYSIS ====================
+
+  const multiAgentSchema = z.object({ tickerId: z.number().int().positive() });
+
+  app.post("/api/trading/multi-agent", validateBody(multiAgentSchema), async (req: Request, res: Response) => {
+    try {
+      const { tickerId } = req.body;
+
+      const ticker = await storage.getTicker(tickerId);
+      if (!ticker) return res.status(404).json({ error: "Ticker not found" });
+
+      const financials = await storage.getFinancialDataByTicker(tickerId);
+      const prices = await storage.getPriceHistory(tickerId);
+
+      const result = await runMultiAgentAnalysis(ticker.symbol, financials, prices);
+
+      const signal = await storage.createTradingSignal({
+        tickerId,
+        signalType: result.signal,
+        confidence: result.confidence,
+        reasoning: JSON.stringify({
+          regime: result.regime,
+          agentSummary: {
+            technical: { signal: result.agentOutputs.technical.signal, score: result.agentOutputs.technical.score, confidence: result.agentOutputs.technical.confidence },
+            fundamental: { signal: result.agentOutputs.fundamental.signal, score: result.agentOutputs.fundamental.score, confidence: result.agentOutputs.fundamental.confidence },
+            sentiment: { signal: result.agentOutputs.sentiment.signal, score: result.agentOutputs.sentiment.score, confidence: result.agentOutputs.sentiment.confidence },
+            risk: { signal: result.agentOutputs.risk.signal, score: result.agentOutputs.risk.score, confidence: result.agentOutputs.risk.confidence },
+          },
+        }),
+        priceAtSignal: result.entryPrice,
+        entryPrice: result.entryPrice,
+        targetPrice: result.targetPrice,
+        stopLoss: result.stopLoss,
+        riskRewardRatio: result.riskRewardRatio,
+        positionSizePct: result.positionSizePct,
+        timeframe: `${result.timeHorizonDays} days`,
+        regime: result.regime.regime,
+        agentOutputs: result.agentOutputs as any,
+        guardrails: result.guardrails as any,
+        auditLog: result.auditLog as any,
+        status: "active",
+      });
+
+      res.json({ signal, fullResult: result });
+    } catch (error) {
+      console.error("Multi-agent analysis error:", error);
+      res.status(500).json({ error: "Multi-agent analysis failed" });
+    }
+  });
+
+  app.get("/api/trading/signals/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid signal ID" });
+
+      const signals = await storage.getAllTradingSignals();
+      const signal = signals.find(s => s.id === id);
+      if (!signal) return res.status(404).json({ error: "Signal not found" });
+
+      res.json(signal);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch signal" });
     }
   });
 

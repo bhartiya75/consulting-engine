@@ -5,8 +5,7 @@ import {
   Send,
   ClipboardList,
   TrendingUp,
-  Workflow,
-  Bot,
+  Zap,
 } from "lucide-react";
 import {
   Sidebar,
@@ -28,32 +27,24 @@ const coreItems = [
     icon: LayoutDashboard,
   },
   {
-    title: "Analysis",
-    url: "/analysis",
-    icon: Send,
-  },
-  {
     title: "Watchlist",
     url: "/watchlist",
     icon: Search,
   },
   {
+    title: "Trading Intelligence",
+    url: "/intelligence",
+    icon: Zap,
+  },
+  {
+    title: "Analysis",
+    url: "/analysis",
+    icon: Send,
+  },
+  {
     title: "Orders & Signals",
     url: "/orders",
     icon: ClipboardList,
-  },
-];
-
-const toolsItems = [
-  {
-    title: "Agent Workflows",
-    url: "/langflow",
-    icon: Workflow,
-  },
-  {
-    title: "OpenClaw Assistant",
-    url: "/openclaw",
-    icon: Bot,
   },
 ];
 
@@ -106,33 +97,12 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel>Tools</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {toolsItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={isActive(item.url)}
-                  >
-                    <Link href={item.url} data-testid={`link-tools-${item.title.toLowerCase().replace(/\s+/g, '-')}`}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border p-4">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <TrendingUp className="h-3 w-3" />
-          <span>FMP + Ollama / OpenAI</span>
+          <span>Multi-Agent Trading AI</span>
         </div>
       </SidebarFooter>
     </Sidebar>

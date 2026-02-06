@@ -11,9 +11,8 @@ import { AppSidebar } from "@/components/app-sidebar";
 import Dashboard from "@/pages/dashboard";
 import AnalysisPage from "@/pages/analysis";
 import TickersPage from "@/pages/tickers";
+import TradingIntelligence from "@/pages/trading-intelligence";
 import TradingOrdersPage from "@/pages/trading-orders";
-import LangflowPage from "@/pages/langflow";
-import OpenClawPage from "@/pages/openclaw";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -22,9 +21,8 @@ function Router() {
       <Route path="/" component={Dashboard} />
       <Route path="/analysis" component={AnalysisPage} />
       <Route path="/watchlist" component={TickersPage} />
+      <Route path="/intelligence" component={TradingIntelligence} />
       <Route path="/orders" component={TradingOrdersPage} />
-      <Route path="/langflow" component={LangflowPage} />
-      <Route path="/openclaw" component={OpenClawPage} />
       <Route component={NotFound} />
     </Switch>
   );
