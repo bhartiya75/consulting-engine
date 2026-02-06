@@ -1174,6 +1174,31 @@ async function buildTickerContext(tickerId: number): Promise<string> {
   return context;
 }
 
+function parseConfidence(raw: unknown): number {
+  if (raw == null) return 60;
+  if (typeof raw === "number") return Math.max(0, Math.min(100, Math.round(raw)));
+  if (typeof raw !== "string") return 60;
+
+  const s = raw.trim();
+
+  const numMatch = s.match(/(\d+)/);
+  if (numMatch) {
+    const num = parseInt(numMatch[1], 10);
+    if (num >= 0 && num <= 100) return num;
+  }
+
+  const textMap: Record<string, number> = {
+    "very low": 15, "low": 25,
+    "medium-low": 35, "moderate-low": 35, "below average": 35,
+    "medium": 50, "moderate": 50, "neutral": 50, "average": 50,
+    "medium-high": 65, "moderate-high": 65, "above average": 65,
+    "high": 75, "strong": 85,
+    "very high": 90, "very strong": 95,
+  };
+  const lower = s.toLowerCase().replace(/\s*confidence\s*/gi, "").replace(/[^a-z\s-]/g, "").trim();
+  return textMap[lower] ?? 50;
+}
+
 async function runTickerAnalysis(analysisId: number, tickerId: number, symbol: string, analysisType: string, question?: string) {
   try {
     await storage.updateAnalysis(analysisId, { status: "running" });
@@ -1281,7 +1306,7 @@ Format your response as JSON with keys: investmentThesis, recommendation, priceT
       analysisResult = JSON.parse(completion.choices[0]?.message?.content || "{}");
     }
 
-    const confidence = analysisResult.overallConfidence || 60;
+    const confidence = parseConfidence(analysisResult.overallConfidence ?? analysisResult.confidence);
 
     await storage.updateAnalysis(analysisId, {
       status: "completed",
