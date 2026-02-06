@@ -140,16 +140,22 @@ export default function StockScreener() {
   );
 
   useEffect(() => {
-    if (!selectedRunId && runsQuery.data && runsQuery.data.length > 0) {
-      const completed = runsQuery.data.find(r => r.status === "completed");
-      if (completed) setSelectedRunId(completed.id);
+    if (runsQuery.data && runsQuery.data.length > 0) {
+      const currentSelected = runsQuery.data.find(r => r.id === selectedRunId);
+      if (!currentSelected || currentSelected.status !== "completed") {
+        const latestCompleted = runsQuery.data.find(r => r.status === "completed");
+        if (latestCompleted) setSelectedRunId(latestCompleted.id);
+      }
     }
   }, [runsQuery.data, selectedRunId]);
 
+  const selectedRun = runsQuery.data?.find(r => r.id === selectedRunId);
+  const isSelectedRunComplete = selectedRun?.status === "completed";
+
   const resultsQuery = useQuery<ScreenerResult[]>({
     queryKey: ["/api/screener/runs", selectedRunId, "results"],
-    queryFn: () => fetch(`/api/screener/runs/${selectedRunId}/results`).then(r => r.json()),
-    enabled: !!selectedRunId,
+    enabled: !!selectedRunId && isSelectedRunComplete,
+    staleTime: 60000,
   });
 
   const runMutation = useMutation({
@@ -157,9 +163,8 @@ export default function StockScreener() {
       const res = await apiRequest("POST", "/api/screener/run", body);
       return res.json();
     },
-    onSuccess: (data: ScreenerRun) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/screener/runs"] });
-      setSelectedRunId(data.id);
       toast({ title: "Screener started", description: `Scanning stocks with your filters...` });
     },
     onError: () => {
@@ -224,8 +229,6 @@ export default function StockScreener() {
 
   const buyResults = filteredResults.filter(r => r.signal === "BUY");
   const sellResults = filteredResults.filter(r => r.signal === "SELL");
-
-  const selectedRun = runsQuery.data?.find(r => r.id === selectedRunId);
 
   return (
     <div className="flex flex-col h-full overflow-auto p-4 md:p-6 space-y-4">
