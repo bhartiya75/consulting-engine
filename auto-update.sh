@@ -124,7 +124,7 @@ docker compose $COMPOSE_PROFILES up -d --build app 2>&1 | while read line; do
 done
 
 RETRIES=30
-until curl -sf http://localhost:3000/api/projects &>/dev/null || [ $RETRIES -eq 0 ]; do
+until curl -sf http://localhost:3000/api/tickers &>/dev/null || [ $RETRIES -eq 0 ]; do
     RETRIES=$((RETRIES-1))
     sleep 2
 done

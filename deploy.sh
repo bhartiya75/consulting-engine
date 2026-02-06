@@ -99,15 +99,16 @@ if [ ! -f .env ]; then
     print_success "Generated secure session secret"
     print_success "Generated secure webhook secret"
     echo ""
-    print_warning "You still need to add your OpenAI API key."
+    print_warning "You need to add your FMP API key (required for financial data)."
+    print_warning "OpenAI API key is optional (Ollama is used as primary AI)."
     echo ""
-    echo "  Open the .env file and paste your key:"
+    echo "  Open the .env file and add your keys:"
     echo "  ${BOLD}nano .env${NC}"
     echo ""
-    echo "  Find the line: OPENAI_API_KEY=sk-your-openai-key-here"
-    echo "  Replace it with your actual key from https://platform.openai.com/api-keys"
+    echo "  Required: FMP_API_KEY - get from https://financialmodelingprep.com/developer/docs/"
+    echo "  Optional: OPENAI_API_KEY - get from https://platform.openai.com/api-keys"
     echo ""
-    echo "  After adding your key, run this script again."
+    echo "  After adding your FMP key, run this script again."
     exit 0
 fi
 
@@ -116,11 +117,18 @@ source .env
 ERRORS=0
 
 if [ -z "$OPENAI_API_KEY" ] || [ "$OPENAI_API_KEY" = "sk-your-openai-key-here" ]; then
-    print_error "OPENAI_API_KEY is not set in .env"
+    print_warning "OPENAI_API_KEY is not set in .env (optional - Ollama used as primary)"
     echo "    Get your key from: https://platform.openai.com/api-keys"
-    ERRORS=1
 else
     print_success "OpenAI API key configured"
+fi
+
+if [ -z "$FMP_API_KEY" ] || [ "$FMP_API_KEY" = "your-fmp-api-key-here" ]; then
+    print_error "FMP_API_KEY is not set in .env"
+    echo "    Get your key from: https://financialmodelingprep.com/developer/docs/"
+    ERRORS=1
+else
+    print_success "FMP API key configured"
 fi
 
 if [ -z "$DB_PASSWORD" ] || [ "$DB_PASSWORD" = "change-this-to-a-strong-password" ]; then
@@ -197,7 +205,7 @@ print_success "Database is ready"
 
 echo "  Waiting for app..."
 RETRIES=30
-until curl -sf http://localhost:3000/api/projects &>/dev/null || [ $RETRIES -eq 0 ]; do
+until curl -sf http://localhost:3000/api/tickers &>/dev/null || [ $RETRIES -eq 0 ]; do
     RETRIES=$((RETRIES-1))
     sleep 2
 done

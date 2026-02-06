@@ -20,10 +20,13 @@ RUN npm install --omit=dev
 COPY --from=builder /app/dist ./dist
 COPY drizzle.config.ts ./
 COPY shared ./shared
+COPY tsconfig.json ./
+
+RUN npm install -g tsx drizzle-kit
 
 ENV NODE_ENV=production
 ENV PORT=5000
 
 EXPOSE 5000
 
-CMD ["node", "dist/index.cjs"]
+CMD ["sh", "-c", "echo 'Running database migration...' && npx drizzle-kit push --force && echo 'Migration complete' || echo 'WARNING: Migration failed, tables may not exist'; node dist/index.cjs"]
