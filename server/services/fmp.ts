@@ -291,20 +291,76 @@ export async function getDividendHistory(symbol: string): Promise<any[]> {
 
 // ==================== SCREENER ====================
 
+export interface FMPScreenerResult {
+  symbol: string;
+  companyName: string;
+  marketCap: number;
+  sector: string;
+  industry: string;
+  beta: number;
+  price: number;
+  lastAnnualDividend: number;
+  volume: number;
+  exchange: string;
+  exchangeShortName: string;
+  country: string;
+  isEtf: boolean;
+  isFund: boolean;
+  isActivelyTrading: boolean;
+}
+
 export async function getStockScreener(params: {
   marketCapMoreThan?: number;
   marketCapLowerThan?: number;
+  priceMoreThan?: number;
+  priceLowerThan?: number;
+  volumeMoreThan?: number;
+  volumeLowerThan?: number;
+  betaMoreThan?: number;
+  betaLowerThan?: number;
+  dividendMoreThan?: number;
+  dividendLowerThan?: number;
   sector?: string;
+  industry?: string;
   exchange?: string;
+  country?: string;
+  isEtf?: boolean;
+  isFund?: boolean;
+  isActivelyTrading?: boolean;
   limit?: number;
-}): Promise<any[]> {
+}): Promise<FMPScreenerResult[]> {
   const queryParams: Record<string, string> = {};
-  if (params.marketCapMoreThan) queryParams.marketCapMoreThan = params.marketCapMoreThan.toString();
-  if (params.marketCapLowerThan) queryParams.marketCapLowerThan = params.marketCapLowerThan.toString();
+  if (params.marketCapMoreThan != null) queryParams.marketCapMoreThan = params.marketCapMoreThan.toString();
+  if (params.marketCapLowerThan != null) queryParams.marketCapLowerThan = params.marketCapLowerThan.toString();
+  if (params.priceMoreThan != null) queryParams.priceMoreThan = params.priceMoreThan.toString();
+  if (params.priceLowerThan != null) queryParams.priceLowerThan = params.priceLowerThan.toString();
+  if (params.volumeMoreThan != null) queryParams.volumeMoreThan = params.volumeMoreThan.toString();
+  if (params.volumeLowerThan != null) queryParams.volumeLowerThan = params.volumeLowerThan.toString();
+  if (params.betaMoreThan != null) queryParams.betaMoreThan = params.betaMoreThan.toString();
+  if (params.betaLowerThan != null) queryParams.betaLowerThan = params.betaLowerThan.toString();
+  if (params.dividendMoreThan != null) queryParams.dividendMoreThan = params.dividendMoreThan.toString();
+  if (params.dividendLowerThan != null) queryParams.dividendLowerThan = params.dividendLowerThan.toString();
   if (params.sector) queryParams.sector = params.sector;
+  if (params.industry) queryParams.industry = params.industry;
   if (params.exchange) queryParams.exchange = params.exchange;
+  if (params.country) queryParams.country = params.country;
+  if (params.isEtf != null) queryParams.isEtf = params.isEtf.toString();
+  if (params.isFund != null) queryParams.isFund = params.isFund.toString();
+  if (params.isActivelyTrading != null) queryParams.isActivelyTrading = params.isActivelyTrading.toString();
   if (params.limit) queryParams.limit = params.limit.toString();
-  return fmpFetchSafe(`/company-screener`, queryParams, []);
+  return fmpFetchSafe<FMPScreenerResult[]>(`/company-screener`, queryParams, []);
+}
+
+export async function getKeyMetricsTTMBatch(symbol: string): Promise<any> {
+  const data = await fmpFetchSafe<any[]>(`/key-metrics-ttm`, { symbol }, []);
+  return data?.[0] || null;
+}
+
+export async function getHistoricalPricesLight(symbol: string, days = 100): Promise<FMPHistoricalPrice[]> {
+  const from = new Date();
+  from.setDate(from.getDate() - days);
+  const fromStr = from.toISOString().split("T")[0];
+  return fmpFetchSafe<FMPHistoricalPrice[]>(`/historical-price-eod/full`, { symbol, from: fromStr }, []);
 }
 
 // ==================== COMPREHENSIVE DATA PULL ====================

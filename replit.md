@@ -44,8 +44,9 @@ Production-grade multi-agent architecture with layered design:
   - `analysis.tsx` - Unified analysis page (select company, choose type, run AI analysis)
   - `tickers.tsx` - Watchlist management (add/remove tickers, auto-fetch data)
   - `trading-orders.tsx` - Trading signals and IBKR order tracking
+  - `stock-screener.tsx` - Stock screener: scan universe, preset filters, ranked results with agent scores
 - `client/src/components/` - Reusable components
-  - `app-sidebar.tsx` - Sidebar: Dashboard, Watchlist, Trading Intelligence, Analysis, Orders & Signals
+  - `app-sidebar.tsx` - Sidebar: Dashboard, Watchlist, Trading Intelligence, Stock Screener, Analysis, Orders & Signals
   - `theme-toggle.tsx` - Dark/light mode toggle
   - `ui/` - shadcn/ui component library
 
@@ -63,6 +64,7 @@ Production-grade multi-agent architecture with layered design:
   - `sentiment.ts` - Layer 2: Sentiment analysis from transcripts/estimates
   - `guardrails.ts` - Hardcoded safety rules
   - `orchestrator.ts` - Layer 3: Combines all agents, produces final signal
+- `server/services/screener.ts` - Stock screener pipeline: FMP universe fetch, concurrent lightweight analysis (3 parallel), deterministic scoring
 
 ### Database (PostgreSQL)
 - `shared/schema.ts` - Drizzle ORM schema with:
@@ -73,6 +75,8 @@ Production-grade multi-agent architecture with layered design:
   - `price_history` - Historical price data
   - `trading_signals` - Multi-agent trading signals with agent outputs, guardrails, audit log (JSONB)
   - `ibkr_orders` - Interactive Brokers order tracking
+  - `screener_runs` - Screener run history (filters, status, progress tracking)
+  - `screener_results` - Per-stock screener results (signal, scores, agent summary, price levels)
 
 ## Key Features
 
@@ -85,6 +89,7 @@ Production-grade multi-agent architecture with layered design:
 7. **Company-Centric Model**: Companies are the primary entity
 8. **Auto Data Pipeline**: Adding a ticker auto-fetches FMP data (non-blocking background)
 9. **AI Model Priority**: Ollama (local, free) → OpenAI (cloud, fallback)
+10. **Stock Screener**: Scan universe via FMP, lightweight deterministic screening (no LLM), concurrency-controlled (3 parallel), ranked results with buy/sell recommendations
 
 ## Running the Application
 
@@ -120,6 +125,13 @@ Runs on port 5000.
 - `GET /api/analyses/:id` - Get single analysis
 - `POST /api/analyses` - Run analysis { tickerId, analysisType, question }
 
+### Stock Screener
+- `POST /api/screener/run` - Start a screener run with filters { exchange, sector, marketCapMoreThan, limit, ... }
+- `GET /api/screener/runs` - List all screener runs
+- `GET /api/screener/runs/:id` - Get single screener run details
+- `GET /api/screener/runs/:id/results` - Get results for a screener run
+- `DELETE /api/screener/runs/:id` - Delete a screener run
+
 ### IBKR Orders
 - `GET /api/trading/orders` - List all orders
 - `POST /api/trading/orders` - Create order
@@ -141,6 +153,7 @@ Optional:
 - **Dashboard** - Overview with companies, stats, recent analyses
 - **Watchlist** - Add/remove companies, view data status
 - **Trading Intelligence** - Multi-agent analysis with full breakdown
+- **Stock Screener** - Scan universe of stocks for top buy/sell opportunities
 - **Analysis** - Run consulting or trading analysis on any company
 - **Orders & Signals** - Trading signals and IBKR orders
 

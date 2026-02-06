@@ -5,7 +5,9 @@ import {
   type FinancialData, type InsertFinancialData, financialData,
   type PriceHistory, priceHistory,
   type TradingSignal, type InsertTradingSignal, tradingSignals,
-  type IbkrOrder, type InsertIbkrOrder, ibkrOrders
+  type IbkrOrder, type InsertIbkrOrder, ibkrOrders,
+  type ScreenerRun, type InsertScreenerRun, screenerRuns,
+  type ScreenerResult, type InsertScreenerResult, screenerResults,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and } from "drizzle-orm";
@@ -44,6 +46,16 @@ export interface IStorage {
   getAllAnalyses(limit?: number): Promise<Analysis[]>;
   createAnalysis(analysis: InsertAnalysis): Promise<Analysis>;
   updateAnalysis(id: number, updates: Partial<InsertAnalysis>): Promise<Analysis | undefined>;
+
+  getScreenerRun(id: number): Promise<ScreenerRun | undefined>;
+  getAllScreenerRuns(limit?: number): Promise<ScreenerRun[]>;
+  createScreenerRun(run: InsertScreenerRun): Promise<ScreenerRun>;
+  updateScreenerRun(id: number, updates: Partial<InsertScreenerRun>): Promise<ScreenerRun | undefined>;
+  deleteScreenerRun(id: number): Promise<void>;
+
+  getScreenerResults(runId: number): Promise<ScreenerResult[]>;
+  createScreenerResult(result: InsertScreenerResult): Promise<ScreenerResult>;
+  createScreenerResults(results: InsertScreenerResult[]): Promise<ScreenerResult[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -200,6 +212,50 @@ export class DatabaseStorage implements IStorage {
       .where(eq(analyses.id, id))
       .returning();
     return updated || undefined;
+  }
+
+  async getScreenerRun(id: number): Promise<ScreenerRun | undefined> {
+    const [run] = await db.select().from(screenerRuns).where(eq(screenerRuns.id, id));
+    return run || undefined;
+  }
+
+  async getAllScreenerRuns(limit = 20): Promise<ScreenerRun[]> {
+    return db.select().from(screenerRuns)
+      .orderBy(desc(screenerRuns.createdAt))
+      .limit(limit);
+  }
+
+  async createScreenerRun(run: InsertScreenerRun): Promise<ScreenerRun> {
+    const [created] = await db.insert(screenerRuns).values(run).returning();
+    return created;
+  }
+
+  async updateScreenerRun(id: number, updates: Partial<InsertScreenerRun>): Promise<ScreenerRun | undefined> {
+    const [updated] = await db.update(screenerRuns)
+      .set(updates)
+      .where(eq(screenerRuns.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteScreenerRun(id: number): Promise<void> {
+    await db.delete(screenerRuns).where(eq(screenerRuns.id, id));
+  }
+
+  async getScreenerResults(runId: number): Promise<ScreenerResult[]> {
+    return db.select().from(screenerResults)
+      .where(eq(screenerResults.runId, runId))
+      .orderBy(desc(screenerResults.compositeScore));
+  }
+
+  async createScreenerResult(result: InsertScreenerResult): Promise<ScreenerResult> {
+    const [created] = await db.insert(screenerResults).values(result).returning();
+    return created;
+  }
+
+  async createScreenerResults(results: InsertScreenerResult[]): Promise<ScreenerResult[]> {
+    if (results.length === 0) return [];
+    return db.insert(screenerResults).values(results).returning();
   }
 }
 

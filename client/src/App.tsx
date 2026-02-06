@@ -13,6 +13,7 @@ import AnalysisPage from "@/pages/analysis";
 import TickersPage from "@/pages/tickers";
 import TradingIntelligence from "@/pages/trading-intelligence";
 import TradingOrdersPage from "@/pages/trading-orders";
+import StockScreener from "@/pages/stock-screener";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -22,6 +23,7 @@ function Router() {
       <Route path="/analysis" component={AnalysisPage} />
       <Route path="/watchlist" component={TickersPage} />
       <Route path="/intelligence" component={TradingIntelligence} />
+      <Route path="/screener" component={StockScreener} />
       <Route path="/orders" component={TradingOrdersPage} />
       <Route component={NotFound} />
     </Switch>

@@ -339,6 +339,74 @@ export const ibkrOrdersRelations = relations(ibkrOrders, ({ one }) => ({
 }));
 
 // ─────────────────────────────────────────
+// STOCK SCREENER
+// ─────────────────────────────────────────
+
+export const screenerRuns = pgTable("screener_runs", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  status: text("status").notNull().default("pending"),
+  filters: jsonb("filters").$type<ScreenerFilters>().notNull(),
+  totalStocks: integer("total_stocks").default(0),
+  processedStocks: integer("processed_stocks").default(0),
+  topBuyCount: integer("top_buy_count").default(0),
+  topSellCount: integer("top_sell_count").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  completedAt: timestamp("completed_at"),
+});
+
+export interface ScreenerFilters {
+  exchange?: string;
+  sector?: string;
+  industry?: string;
+  marketCapMoreThan?: number;
+  marketCapLowerThan?: number;
+  priceMoreThan?: number;
+  priceLowerThan?: number;
+  volumeMoreThan?: number;
+  betaMoreThan?: number;
+  betaLowerThan?: number;
+  limit?: number;
+}
+
+export const screenerResults = pgTable("screener_results", {
+  id: serial("id").primaryKey(),
+  runId: integer("run_id").notNull().references(() => screenerRuns.id, { onDelete: "cascade" }),
+  symbol: varchar("symbol", { length: 20 }).notNull(),
+  companyName: text("company_name"),
+  sector: text("sector"),
+  industry: text("industry"),
+  exchange: text("exchange"),
+  marketCap: real("market_cap"),
+  price: real("price"),
+  volume: integer("volume"),
+  beta: real("beta"),
+  signal: text("signal").notNull(),
+  confidence: integer("confidence").default(0),
+  compositeScore: real("composite_score").default(0),
+  technicalScore: real("technical_score"),
+  fundamentalScore: real("fundamental_score"),
+  riskScore: real("risk_score"),
+  entryPrice: real("entry_price"),
+  targetPrice: real("target_price"),
+  stopLoss: real("stop_loss"),
+  riskRewardRatio: real("risk_reward_ratio"),
+  regime: text("regime"),
+  agentSummary: jsonb("agent_summary"),
+});
+
+export const screenerRunsRelations = relations(screenerRuns, ({ many }) => ({
+  results: many(screenerResults),
+}));
+
+export const screenerResultsRelations = relations(screenerResults, ({ one }) => ({
+  run: one(screenerRuns, {
+    fields: [screenerResults.runId],
+    references: [screenerRuns.id],
+  }),
+}));
+
+// ─────────────────────────────────────────
 // INSERT SCHEMAS
 // ─────────────────────────────────────────
 
@@ -368,6 +436,16 @@ export const insertAnalysisSchema = createInsertSchema(analyses).omit({
   createdAt: true,
 });
 
+export const insertScreenerRunSchema = createInsertSchema(screenerRuns).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+});
+
+export const insertScreenerResultSchema = createInsertSchema(screenerResults).omit({
+  id: true,
+});
+
 // ─────────────────────────────────────────
 // TYPES
 // ─────────────────────────────────────────
@@ -389,3 +467,7 @@ export type IbkrOrder = typeof ibkrOrders.$inferSelect;
 export type InsertIbkrOrder = z.infer<typeof insertIbkrOrderSchema>;
 export type Analysis = typeof analyses.$inferSelect;
 export type InsertAnalysis = z.infer<typeof insertAnalysisSchema>;
+export type ScreenerRun = typeof screenerRuns.$inferSelect;
+export type InsertScreenerRun = z.infer<typeof insertScreenerRunSchema>;
+export type ScreenerResult = typeof screenerResults.$inferSelect;
+export type InsertScreenerResult = z.infer<typeof insertScreenerResultSchema>;

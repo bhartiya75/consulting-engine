@@ -6,6 +6,7 @@ import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import * as fmp from "./services/fmp";
 import { runMultiAgentAnalysis } from "./services/agents/orchestrator";
+import { runScreener } from "./services/screener";
 import { spawn, ChildProcess, execSync } from "child_process";
 
 let langflowProcess: ChildProcess | null = null;
@@ -835,6 +836,94 @@ export async function registerRoutes(
       res.json(signal);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch signal" });
+    }
+  });
+
+  // ==================== SCREENER ====================
+
+  const screenerFilterSchema = z.object({
+    name: z.string().optional(),
+    exchange: z.string().optional(),
+    sector: z.string().optional(),
+    industry: z.string().optional(),
+    marketCapMoreThan: z.number().optional(),
+    marketCapLowerThan: z.number().optional(),
+    priceMoreThan: z.number().optional(),
+    priceLowerThan: z.number().optional(),
+    volumeMoreThan: z.number().optional(),
+    betaMoreThan: z.number().optional(),
+    betaLowerThan: z.number().optional(),
+    limit: z.number().min(5).max(100).optional(),
+  });
+
+  app.post("/api/screener/run", validateBody(screenerFilterSchema), async (req: Request, res: Response) => {
+    try {
+      const body = req.body;
+      const name = body.name || `Screen ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`;
+      const filters = { ...body };
+      delete filters.name;
+
+      const run = await storage.createScreenerRun({
+        name,
+        status: "pending",
+        filters,
+        totalStocks: 0,
+        processedStocks: 0,
+        topBuyCount: 0,
+        topSellCount: 0,
+      });
+
+      runScreener(run.id, filters).catch(err => {
+        console.error(`Screener run ${run.id} background error:`, err);
+      });
+
+      res.json(run);
+    } catch (error) {
+      console.error("Screener run error:", error);
+      res.status(500).json({ error: "Failed to start screener" });
+    }
+  });
+
+  app.get("/api/screener/runs", async (_req: Request, res: Response) => {
+    try {
+      const runs = await storage.getAllScreenerRuns();
+      res.json(runs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch screener runs" });
+    }
+  });
+
+  app.get("/api/screener/runs/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid run ID" });
+      const run = await storage.getScreenerRun(id);
+      if (!run) return res.status(404).json({ error: "Screener run not found" });
+      res.json(run);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch screener run" });
+    }
+  });
+
+  app.get("/api/screener/runs/:id/results", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid run ID" });
+      const results = await storage.getScreenerResults(id);
+      res.json(results);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch screener results" });
+    }
+  });
+
+  app.delete("/api/screener/runs/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid run ID" });
+      await storage.deleteScreenerRun(id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete screener run" });
     }
   });
 

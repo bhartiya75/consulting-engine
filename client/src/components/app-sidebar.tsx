@@ -6,6 +6,8 @@ import {
   ClipboardList,
   TrendingUp,
   Zap,
+  ListOrdered,
+  Eye,
 } from "lucide-react";
 import {
   Sidebar,
@@ -29,12 +31,17 @@ const coreItems = [
   {
     title: "Watchlist",
     url: "/watchlist",
-    icon: Search,
+    icon: Eye,
   },
   {
     title: "Trading Intelligence",
     url: "/intelligence",
     icon: Zap,
+  },
+  {
+    title: "Stock Screener",
+    url: "/screener",
+    icon: Search,
   },
   {
     title: "Analysis",
