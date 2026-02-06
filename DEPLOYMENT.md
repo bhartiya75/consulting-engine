@@ -1,261 +1,201 @@
-# Deploying Consulting Engine on Mac Studio
+# Deploying on Mac Studio
 
-Complete guide to deploying the Consulting Engine on your Mac Studio as a private cloud server.
+Your Mac Studio becomes a private cloud server running the Consulting Artifact Engine with local AI models - no API costs for analysis.
 
-## Prerequisites
+## What You Get
 
-- Mac Studio (M3 Ultra / M4 Max) with macOS
-- Screen Sharing or SSH access from your MacBook
-- Internet connection
+- **Consulting Platform** at http://localhost:5000
+- **Langflow AI Workflows** at http://localhost:7860
+- **Local Llama AI Models** via Ollama (free, private)
+- **Remote Access** via Cloudflare Tunnel (optional, free)
+- **Automatic Backups** and easy management
 
-## Step 1: Install Docker Desktop
+## Quick Start (3 Steps)
 
-1. Open Safari on the Mac Studio (via Screen Sharing)
-2. Go to https://www.docker.com/products/docker-desktop/
-3. Download Docker Desktop for Mac (Apple Silicon)
-4. Install and open it
-5. In Docker Desktop Settings > Resources, allocate:
-   - CPUs: 8+ (you have plenty)
-   - Memory: 32 GB (leaving room for the OS)
-   - Disk: 200 GB (for models and data)
+### Step 1: Install Docker Desktop
 
-## Step 2: Get the Project Code
+1. Download from https://www.docker.com/products/docker-desktop/
+2. Choose **Mac with Apple chip**
+3. Install and open Docker Desktop
+4. In Docker Settings > Resources, set:
+   - Memory: **32 GB** (leave room for the OS and Ollama)
+   - Disk: **200 GB** (for AI models and data)
+   - CPUs: **8+**
 
-Open Terminal on the Mac Studio and clone this project:
+### Step 2: Download the Project
+
+Download the project zip from Replit and extract it:
 
 ```bash
-# Create a directory for your projects
 mkdir -p ~/projects
 cd ~/projects
-
-# Clone or copy the project files
-# Option A: If using Git
-git clone <your-repo-url> consulting-engine
+# Unzip the downloaded file here
+unzip consulting-engine.zip -d consulting-engine
 cd consulting-engine
-
-# Option B: Copy from Replit
-# Download the project as a zip from Replit and extract it
 ```
 
-## Step 3: Configure Environment
+### Step 3: Deploy
 
 ```bash
-# Copy the environment template
-cp .env.example .env
-
-# Edit with your settings
-nano .env
-```
-
-Fill in these values:
-- `OPENAI_API_KEY` - Your OpenAI API key
-- `DB_PASSWORD` - Choose a strong database password
-- `SESSION_SECRET` - Generate with: `openssl rand -hex 32`
-- `OPENCLAW_WEBHOOK_SECRET` - Choose a webhook secret
-
-## Step 4: Deploy
-
-```bash
-# Make the deploy script executable
-chmod +x deploy.sh
-
-# Run it
+chmod +x deploy.sh manage.sh
 ./deploy.sh
 ```
 
-This will:
-1. Build the consulting platform
-2. Start PostgreSQL database
-3. Start Langflow for agent workflows
-4. Start Ollama and download Llama model
-5. Run database migrations
+The script will:
+1. Check Docker is running
+2. Create a `.env` file with auto-generated secure passwords
+3. Ask you to add your OpenAI API key (just one thing to edit)
+4. Build and start all 4 services
+5. Download the Llama AI model
+6. Show you the URLs when everything is ready
 
-After completion:
-- **Consulting Platform**: http://localhost:5000
-- **Langflow UI**: http://localhost:7860
-- **Ollama API**: http://localhost:11434
+## Managing Your Server
 
-## Step 5: Set Up Remote Access (Cloudflare Tunnel)
+After deployment, use the management script for daily operations:
 
-This lets you access your consulting platform from your office or anywhere.
+```bash
+# Check if everything is running
+./manage.sh status
 
-### 5a: Create a Cloudflare Account
+# View live logs
+./manage.sh logs
+./manage.sh logs app          # Just the app
+./manage.sh logs langflow     # Just Langflow
 
-1. Go to https://dash.cloudflare.com/sign-up
-2. Create a free account
+# Start / Stop / Restart
+./manage.sh start
+./manage.sh stop
+./manage.sh restart
 
-### 5b: Get a Domain (if you don't have one)
+# AI Models
+./manage.sh models            # List downloaded models
+./manage.sh pull llama3.1:70b # Download the big model (recommended)
+./manage.sh pull mistral:7b   # Download Mistral
 
-- Buy a domain from Cloudflare Registrar ($10-15/year)
-- Or transfer an existing domain to Cloudflare
+# Database
+./manage.sh backup            # Create a backup
+./manage.sh restore backup_20260206_120000.sql
 
-### 5c: Create a Tunnel
+# Update the app
+./manage.sh update
+```
 
-1. Go to Cloudflare Dashboard > Zero Trust > Networks > Tunnels
-2. Click "Create a tunnel"
-3. Choose "Cloudflared" connector
-4. Name it "mac-studio" or similar
-5. Copy the tunnel token
+## AI Models
 
-### 5d: Configure the Tunnel
+Your Mac Studio with 96GB RAM can run powerful local AI models:
 
-In the Cloudflare dashboard, add these public hostnames:
+| Model | Size | RAM Needed | Best For |
+|-------|------|-----------|----------|
+| Llama 3.1 8B | 4.7 GB | ~5 GB | Quick start, testing |
+| Llama 3.1 70B | 40 GB | ~45 GB | Best quality analysis |
+| DeepSeek V2 16B | 9 GB | ~12 GB | Financial analysis |
+| Mistral 7B | 4.1 GB | ~5 GB | Fast general purpose |
+
+The deploy script downloads Llama 3.1 8B by default. For best results, also download the 70B model:
+
+```bash
+./manage.sh pull llama3.1:70b
+```
+
+**How AI model selection works:**
+1. System first tries your local Llama model (free)
+2. If unavailable, falls back to OpenAI (uses your API key)
+
+## Remote Access (Cloudflare Tunnel)
+
+Access your platform from anywhere - free, no port forwarding needed.
+
+### Setup
+
+1. Create a free account at https://dash.cloudflare.com
+2. Add a domain (buy one from Cloudflare for ~$10/year, or transfer existing)
+3. Go to **Zero Trust > Networks > Tunnels**
+4. Click **Create a tunnel** > choose **Cloudflared**
+5. Name it `mac-studio`
+6. Copy the tunnel token
+
+### Connect
+
+```bash
+./manage.sh tunnel YOUR_TOKEN_HERE
+```
+
+### Configure Domains
+
+In the Cloudflare Tunnel dashboard, add public hostnames:
 
 | Subdomain | Domain | Service |
 |-----------|--------|---------|
 | consulting | yourdomain.com | http://app:5000 |
 | langflow | yourdomain.com | http://langflow:7860 |
 
-### 5e: Add the Token
-
-```bash
-# Edit your .env file
-nano .env
-
-# Add your tunnel token
-CLOUDFLARE_TUNNEL_TOKEN=your-token-here
-```
-
-### 5f: Restart with Tunnel
-
-```bash
-docker compose up -d
-```
-
-Now you can access:
-- `https://consulting.yourdomain.com` from anywhere
-- `https://langflow.yourdomain.com` from anywhere
-
-## Using Ollama (Local AI Models)
-
-### Available Models
-
-```bash
-# List downloaded models
-docker compose exec ollama ollama list
-
-# Download Llama 3.1 70B (best quality, needs ~40GB RAM)
-docker compose exec ollama ollama pull llama3.1:70b
-
-# Download Llama 3.1 8B (lighter, faster)
-docker compose exec ollama ollama pull llama3.1:8b
-
-# Download DeepSeek (good for financial analysis)
-docker compose exec ollama ollama pull deepseek-v2:16b
-
-# Download Mistral (good all-rounder)
-docker compose exec ollama ollama pull mistral:7b
-```
-
-### Test a Model
-
-```bash
-# Chat with a model
-docker compose exec ollama ollama run llama3.1:8b "What are the key financial ratios to analyze?"
-```
-
-### Connect to Langflow
-
-In the Langflow UI (http://localhost:7860 or https://langflow.yourdomain.com):
-
-1. Create a new flow
-2. Add an "Ollama" component
-3. Set the base URL to: `http://ollama:11434`
-4. Select your model (e.g., llama3.1:70b)
-5. Connect it to your agent workflow
-
-This replaces OpenAI calls with your local Llama model - zero API costs.
-
-## Daily Management
-
-### Start Everything
-```bash
-cd ~/projects/consulting-engine
-docker compose start
-```
-
-### Stop Everything
-```bash
-docker compose stop
-```
-
-### View Logs
-```bash
-# All services
-docker compose logs -f
-
-# Just the app
-docker compose logs -f app
-
-# Just Langflow
-docker compose logs -f langflow
-```
-
-### Update the App
-```bash
-# Pull latest code
-git pull
-
-# Rebuild and restart
-docker compose up -d --build app
-```
-
-### Backup Database
-```bash
-# Export database
-docker compose exec db pg_dump -U consulting consulting_engine > backup_$(date +%Y%m%d).sql
-
-# Restore database
-cat backup_20260206.sql | docker compose exec -T db psql -U consulting consulting_engine
-```
+Now access from anywhere:
+- `https://consulting.yourdomain.com`
+- `https://langflow.yourdomain.com`
 
 ## Auto-Start on Boot
 
-To make everything start automatically when the Mac Studio boots:
+Make everything start automatically when your Mac Studio powers on:
 
 1. Open **System Settings > General > Login Items**
 2. Add **Docker Desktop** to login items
 
-Docker Desktop will auto-start all containers marked with `restart: unless-stopped` (which all our services are).
+Docker Desktop will auto-start all services (they're configured with `restart: unless-stopped`).
 
 ## Troubleshooting
 
 ### Services won't start
 ```bash
-# Check status
-docker compose ps
-
-# View error logs
-docker compose logs --tail 50
-
-# Restart everything
-docker compose down && docker compose up -d
+./manage.sh status          # Check what's running
+./manage.sh logs            # View error logs
+./manage.sh restart         # Try restarting
 ```
 
 ### Database connection issues
 ```bash
-# Check if database is healthy
 docker compose exec db pg_isready -U consulting
-
-# Reset database (WARNING: deletes all data)
-docker compose down -v
-docker compose up -d
+# If it fails, restart the database:
+docker compose restart db
 ```
 
 ### Ollama out of memory
 ```bash
 # Use a smaller model
-docker compose exec ollama ollama pull llama3.1:8b
+./manage.sh pull llama3.1:8b
 
 # Check memory usage
 docker stats
 ```
 
 ### Port conflicts
-If port 5000, 7860, or 11434 is already in use:
 ```bash
-# Find what's using the port
+# Find what's using port 5000
 lsof -i :5000
 
-# Kill the process or change ports in docker-compose.yml
+# Kill the process or change the port in docker-compose.yml
+```
+
+### Reset everything (WARNING: deletes all data)
+```bash
+docker compose down -v
+./deploy.sh
+```
+
+## Architecture
+
+```
+Mac Studio
+├── Docker Desktop
+│   ├── app (Consulting Platform - port 5000)
+│   ├── db (PostgreSQL Database - port 5432)
+│   ├── langflow (AI Workflow Builder - port 7860)
+│   ├── ollama (Local AI Models - port 11434)
+│   └── cloudflared (Tunnel - optional)
+│
+├── Volumes (persistent data)
+│   ├── pgdata (database)
+│   ├── langflow_data (workflow configs)
+│   └── ollama_data (AI models)
+│
+└── .env (your configuration)
 ```

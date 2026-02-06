@@ -15,6 +15,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
 
   app:
     build: .
@@ -30,10 +31,16 @@ services:
       DATABASE_URL: postgresql://consulting:${DB_PASSWORD}@db:5432/consulting_engine
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       SESSION_SECRET: ${SESSION_SECRET}
-      OPENCLAW_WEBHOOK_SECRET: ${OPENCLAW_WEBHOOK_SECRET:-my-webhook-secret}
+      OPENCLAW_WEBHOOK_SECRET: ${OPENCLAW_WEBHOOK_SECRET}
       LANGFLOW_URL: http://langflow:7860
       OLLAMA_URL: http://ollama:11434
       LANGFLOW_DOCKER_MODE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5000/api/projects || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   langflow:
     image: langflowai/langflow:latest
@@ -49,6 +56,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:7860 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
   ollama:
     image: ollama/ollama:latest
@@ -57,6 +70,12 @@ services:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:11434/api/tags || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
 
   cloudflared:
     image: cloudflare/cloudflared:latest
@@ -66,6 +85,14 @@ services:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
     depends_on:
       - app
+    profiles:
+      - tunnel
+    healthcheck:
+      test: ["CMD", "cloudflared", "version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   pgdata:

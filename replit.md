@@ -175,11 +175,12 @@ When running analysis, the system tries models in this order:
 
 ### Files
 
-- `Dockerfile` - Multi-stage build for the Node.js app
-- `docker-compose.yml` - Orchestrates all services (app, PostgreSQL, Langflow, Ollama, Cloudflare Tunnel)
-- `.env.example` - Environment variable template
-- `deploy.sh` - One-command deployment script
-- `DEPLOYMENT.md` - Full deployment guide for Mac Studio
+- `Dockerfile` - Multi-stage build for the Node.js app (includes curl for health checks)
+- `docker-compose.yml` - Orchestrates all services with health checks and Docker profiles
+- `.env.example` - Environment variable template with clear instructions
+- `deploy.sh` - One-command deployment with auto secret generation and health verification
+- `manage.sh` - Management script for daily operations (status, logs, models, backup)
+- `DEPLOYMENT.md` - Step-by-step Mac Studio setup guide
 
 ### Services
 
@@ -187,7 +188,11 @@ When running analysis, the system tries models in this order:
 - `db` - PostgreSQL database (port 5432)
 - `langflow` - Langflow agent workflows (port 7860)
 - `ollama` - Local LLM inference (port 11434)
-- `cloudflared` - Cloudflare Tunnel for remote access
+- `cloudflared` - Cloudflare Tunnel for remote access (Docker profile: tunnel)
+
+### Docker Mode
+
+When `LANGFLOW_DOCKER_MODE=true` (set automatically in Docker), Langflow start/stop endpoints inform users that Langflow is managed by Docker Compose. Cloudflare Tunnel uses Docker profiles and only starts when `CLOUDFLARE_TUNNEL_TOKEN` is set.
 
 ## Recent Changes
 
