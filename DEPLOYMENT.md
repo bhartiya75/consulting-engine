@@ -22,15 +22,14 @@ Your Mac Studio becomes a private cloud server running the Consulting Artifact E
    - Disk: **200 GB** (for AI models and data)
    - CPUs: **8+**
 
-### Step 2: Download the Project
+### Step 2: Clone the Project
 
-Download the project zip from Replit and extract it:
+Clone the project from GitHub:
 
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-# Unzip the downloaded file here
-unzip consulting-engine.zip -d consulting-engine
+git clone https://github.com/bhartiya75/consulting-engine.git
 cd consulting-engine
 ```
 
