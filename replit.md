@@ -239,10 +239,14 @@ When `LANGFLOW_DOCKER_MODE=true` (set automatically in Docker), Langflow start/s
 
 ## Recent Changes
 
-- **Feb 2026**: Added auto-sync between Replit and Mac Studio Docker
+- **Feb 2026**: Two-way sync between Replit, GitHub, and Mac Studio
+  - GitHub repo: `bhartiya75/consulting-engine` as central sync hub
+  - `./manage.sh sync` - Push Cursor edits to GitHub (syncs to Replit + Mac Studio)
+  - `./manage.sh autosync on/off/status/logs` - Auto-pull from GitHub every 5 min
   - `auto-update.sh` script with Git-based auto-pull and Docker rebuild
-  - `./manage.sh autosync on/off/status/logs` commands
-  - Cron job setup for automatic 5-minute sync intervals
+  - `sync.sh` standalone script for quick push from Cursor
+  - Flow: Cursor → `./manage.sh sync` → GitHub → auto-sync pulls to Mac Docker
+  - Flow: Replit → push to GitHub → Mac Studio auto-sync pulls within 5 min
   - Safe stash/pop handling for local changes
   - Removed demo seed data and disabled seed script
 - **Feb 2026**: Added Docker deployment for Mac Studio private cloud

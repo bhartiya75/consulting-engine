@@ -212,6 +212,60 @@ cmd_tunnel() {
     fi
 }
 
+cmd_sync() {
+    echo ""
+    echo -e "  ${BOLD}${BLUE}Syncing Changes to GitHub${NC}"
+    echo -e "  ${BLUE}──────────────────────────${NC}"
+    echo ""
+
+    if ! command -v git &>/dev/null; then
+        echo -e "  ${RED}Git is not installed. Run: xcode-select --install${NC}"
+        exit 1
+    fi
+
+    if ! git rev-parse --git-dir &>/dev/null 2>&1; then
+        echo -e "  ${RED}Not a Git repository. Run: git init && git remote add origin https://github.com/bhartiya75/consulting-engine.git${NC}"
+        exit 1
+    fi
+
+    echo -e "  ${BLUE}Pulling latest from GitHub first...${NC}"
+    if ! git pull origin main --rebase 2>&1; then
+        echo ""
+        echo -e "  ${RED}Pull failed (possible merge conflict).${NC}"
+        echo -e "  ${YELLOW}Fix conflicts, then run: git rebase --continue && ./manage.sh sync${NC}"
+        exit 1
+    fi
+
+    CHANGES=$(git status --porcelain 2>/dev/null)
+    if [ -z "$CHANGES" ]; then
+        echo -e "  ${GREEN}No changes to sync. Everything is up to date.${NC}"
+        return
+    fi
+
+    echo -e "  ${YELLOW}Changed files:${NC}"
+    git status --short | while read line; do
+        echo "    $line"
+    done
+    echo ""
+
+    local MSG="${1:-Auto-sync from Cursor $(date '+%Y-%m-%d %H:%M')}"
+
+    git add .
+    echo -e "  ${BLUE}Committing...${NC}"
+    git commit -m "$MSG"
+
+    echo -e "  ${BLUE}Pushing to GitHub...${NC}"
+    if git push origin main 2>&1; then
+        echo ""
+        echo -e "  ${GREEN}${BOLD}Sync complete!${NC}"
+        echo -e "  ${GREEN}Changes will appear on Replit shortly.${NC}"
+    else
+        echo ""
+        echo -e "  ${RED}Push failed. Try: git pull origin main --rebase${NC}"
+        exit 1
+    fi
+}
+
 cmd_autosync() {
     local action=${1:-"status"}
     case "$action" in
@@ -279,6 +333,7 @@ cmd_help() {
     echo "    restore <file>      Restore database from backup"
     echo ""
     echo -e "  ${BOLD}Sync & Maintenance:${NC}"
+    echo "    sync [message]      Push Cursor changes to GitHub (syncs everywhere)"
     echo "    autosync [on|off]   Enable/disable auto-sync with Replit"
     echo "    autosync status     Check auto-sync status"
     echo "    autosync logs       View sync logs"
@@ -287,6 +342,8 @@ cmd_help() {
     echo ""
     echo -e "  ${BOLD}Examples:${NC}"
     echo "    ./manage.sh status"
+    echo "    ./manage.sh sync                   Push Cursor changes to GitHub"
+    echo "    ./manage.sh sync \"fixed login bug\" Push with custom message"
     echo "    ./manage.sh autosync on"
     echo "    ./manage.sh logs app"
     echo "    ./manage.sh pull llama3.1:70b"
@@ -305,6 +362,7 @@ case "${1:-help}" in
     pull)       cmd_pull "$2" ;;
     backup)     cmd_backup ;;
     restore)    cmd_restore "$2" ;;
+    sync)       cmd_sync "$2" ;;
     update)     cmd_update ;;
     autosync)   cmd_autosync "$2" ;;
     tunnel)     cmd_tunnel "$2" ;;
