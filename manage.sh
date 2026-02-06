@@ -47,7 +47,7 @@ cmd_status() {
     echo ""
     echo -e "  ${BOLD}Services:${NC}"
     echo ""
-    check_service "Consulting App" "http://localhost:5000" "app"
+    check_service "Consulting App" "http://localhost:3000" "app"
     check_service "Database" "http://localhost:5432" "db"
     check_service "Langflow" "http://localhost:7860" "langflow"
     check_service "Ollama" "http://localhost:11434" "ollama"

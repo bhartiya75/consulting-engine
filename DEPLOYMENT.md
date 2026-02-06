@@ -4,7 +4,7 @@ Your Mac Studio becomes a private cloud server running the Consulting Artifact E
 
 ## What You Get
 
-- **Consulting Platform** at http://localhost:5000
+- **Consulting Platform** at http://localhost:3000
 - **Langflow AI Workflows** at http://localhost:7860
 - **Local Llama AI Models** via Ollama (free, private)
 - **Remote Access** via Cloudflare Tunnel (optional, free)
@@ -169,8 +169,8 @@ docker stats
 
 ### Port conflicts
 ```bash
-# Find what's using port 5000
-lsof -i :5000
+# Find what's using port 3000
+lsof -i :3000
 
 # Kill the process or change the port in docker-compose.yml
 ```
@@ -186,7 +186,7 @@ docker compose down -v
 ```
 Mac Studio
 ├── Docker Desktop
-│   ├── app (Consulting Platform - port 5000)
+│   ├── app (Consulting Platform - port 3000)
 │   ├── db (PostgreSQL Database - port 5432)
 │   ├── langflow (AI Workflow Builder - port 7860)
 │   ├── ollama (Local AI Models - port 11434)

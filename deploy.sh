@@ -197,7 +197,7 @@ print_success "Database is ready"
 
 echo "  Waiting for app..."
 RETRIES=30
-until curl -sf http://localhost:5000/api/projects &>/dev/null || [ $RETRIES -eq 0 ]; do
+until curl -sf http://localhost:3000/api/projects &>/dev/null || [ $RETRIES -eq 0 ]; do
     RETRIES=$((RETRIES-1))
     sleep 2
 done
@@ -267,7 +267,7 @@ print_step "6" "Deployment complete!"
 echo ""
 echo -e "  ${BOLD}Your Services:${NC}"
 echo ""
-echo -e "  ${GREEN}Consulting Platform${NC}  http://localhost:5000"
+echo -e "  ${GREEN}Consulting Platform${NC}  http://localhost:3000"
 echo -e "  ${GREEN}Langflow UI${NC}          http://localhost:7860"
 echo -e "  ${GREEN}Ollama API${NC}           http://localhost:11434"
 
@@ -288,7 +288,7 @@ echo "  ./manage.sh backup     Backup database"
 echo ""
 echo -e "  ${BOLD}What's Next:${NC}"
 echo ""
-echo "  1. Open ${BLUE}http://localhost:5000${NC} in your browser"
+echo "  1. Open ${BLUE}http://localhost:3000${NC} in your browser"
 echo "  2. Create a project and upload documents"
 echo "  3. Run an analysis - it will use your local Llama model (free!)"
 echo ""
