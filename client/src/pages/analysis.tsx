@@ -4,13 +4,21 @@ import {
   Send,
   Loader2,
   AlertCircle,
-  Search,
   BarChart3,
   Briefcase,
   TrendingUp,
+  TrendingDown,
   Clock,
   CheckCircle2,
   XCircle,
+  Target,
+  Shield,
+  Zap,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  DollarSign,
+  Activity,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -43,8 +51,195 @@ function AnalysisStatusBadge({ status }: { status: string }) {
   );
 }
 
+interface TradingAnalysis {
+  investmentThesis?: { bullCase?: string; bearCase?: string };
+  recommendation?: string;
+  priceTargets?: { base?: number; bull?: number; bear?: number };
+  risks?: string[] | string;
+  catalysts?: string[] | string;
+  technicalAnalysis?: Record<string, unknown> | string;
+  overallConfidence?: number | string;
+}
+
+function tryParseJSON(text: string): TradingAnalysis | null {
+  try {
+    const parsed = JSON.parse(text);
+    if (typeof parsed === "object" && parsed !== null && (parsed.investmentThesis || parsed.recommendation || parsed.risks)) {
+      return parsed as TradingAnalysis;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function recBadgeVariant(rec: string): "default" | "secondary" | "outline" | "destructive" {
+  const r = rec.toLowerCase();
+  if (r === "buy" || r === "strong buy") return "default";
+  if (r === "sell" || r === "strong sell") return "destructive";
+  return "secondary";
+}
+
+function formatTechnicalValue(key: string, value: unknown): string {
+  if (typeof value === "number") return `$${value}`;
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(v => typeof v === "number" ? `$${v}` : String(v)).join(", ");
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value).map(([k, v]) => `${k}: ${typeof v === "number" ? `$${v}` : v}`).join(", ");
+  }
+  return String(value);
+}
+
+function formatTechnicalKey(key: string): string {
+  return key.replace(/([A-Z])/g, " $1").replace(/^./, s => s.toUpperCase()).trim();
+}
+
+function StructuredResult({ data, analysisId }: { data: TradingAnalysis; analysisId: number }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="space-y-4 border-t pt-4" data-testid={`text-analysis-result-${analysisId}`}>
+      {data.recommendation && (
+        <div className="flex items-center gap-3 flex-wrap" data-testid={`text-recommendation-${analysisId}`}>
+          <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">Recommendation</span>
+          <Badge variant={recBadgeVariant(data.recommendation)}>
+            {data.recommendation.toLowerCase().includes("buy") ? <TrendingUp className="h-3 w-3 mr-1" /> :
+             data.recommendation.toLowerCase().includes("sell") ? <TrendingDown className="h-3 w-3 mr-1" /> :
+             <Activity className="h-3 w-3 mr-1" />}
+            {data.recommendation}
+          </Badge>
+          {data.overallConfidence != null && (
+            <span className="text-xs text-muted-foreground" data-testid={`text-confidence-${analysisId}`}>
+              Confidence: {typeof data.overallConfidence === "number" ? `${data.overallConfidence}%` : data.overallConfidence}
+            </span>
+          )}
+        </div>
+      )}
+
+      {data.priceTargets && (
+        <div className="grid grid-cols-3 gap-3" data-testid={`text-price-targets-${analysisId}`}>
+          {data.priceTargets.bear != null && (
+            <div className="rounded-md bg-red-500/10 dark:bg-red-500/15 p-3 text-center">
+              <span className="text-[11px] text-muted-foreground block mb-1">Bear Case</span>
+              <span className="text-lg font-bold tabular-nums text-red-600 dark:text-red-400" data-testid={`text-price-bear-${analysisId}`}>${data.priceTargets.bear}</span>
+            </div>
+          )}
+          {data.priceTargets.base != null && (
+            <div className="rounded-md bg-muted/50 p-3 text-center">
+              <span className="text-[11px] text-muted-foreground block mb-1">Base Case</span>
+              <span className="text-lg font-bold tabular-nums" data-testid={`text-price-base-${analysisId}`}>${data.priceTargets.base}</span>
+            </div>
+          )}
+          {data.priceTargets.bull != null && (
+            <div className="rounded-md bg-emerald-500/10 dark:bg-emerald-500/15 p-3 text-center">
+              <span className="text-[11px] text-muted-foreground block mb-1">Bull Case</span>
+              <span className="text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400" data-testid={`text-price-bull-${analysisId}`}>${data.priceTargets.bull}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {data.investmentThesis && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {data.investmentThesis.bullCase && (
+            <div className="rounded-md bg-emerald-500/5 dark:bg-emerald-500/10 p-4" data-testid={`text-bull-case-${analysisId}`}>
+              <div className="flex items-center gap-2 flex-wrap mb-2">
+                <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Bull Case</span>
+              </div>
+              <p className="text-sm leading-relaxed">{data.investmentThesis.bullCase}</p>
+            </div>
+          )}
+          {data.investmentThesis.bearCase && (
+            <div className="rounded-md bg-red-500/5 dark:bg-red-500/10 p-4" data-testid={`text-bear-case-${analysisId}`}>
+              <div className="flex items-center gap-2 flex-wrap mb-2">
+                <TrendingDown className="h-4 w-4 text-red-600 dark:text-red-400" />
+                <span className="text-xs font-medium text-red-600 dark:text-red-400 uppercase tracking-wider">Bear Case</span>
+              </div>
+              <p className="text-sm leading-relaxed">{data.investmentThesis.bearCase}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {data.risks && (typeof data.risks === "string" ? data.risks.length > 0 : data.risks.length > 0) && (
+        <div data-testid={`text-risks-${analysisId}`}>
+          <div className="flex items-center gap-2 flex-wrap mb-2">
+            <Shield className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <span className="text-xs font-medium text-amber-600 dark:text-amber-400 uppercase tracking-wider">Risks</span>
+          </div>
+          {typeof data.risks === "string" ? (
+            <p className="text-sm leading-relaxed">{data.risks}</p>
+          ) : (
+            <ul className="space-y-1.5">
+              {data.risks.map((risk, i) => (
+                <li key={i} className="text-sm flex items-start gap-2">
+                  <ArrowRight className="h-3 w-3 text-muted-foreground mt-1 shrink-0" />
+                  <span>{risk}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {data.catalysts && (typeof data.catalysts === "string" ? data.catalysts.length > 0 : data.catalysts.length > 0) && (
+        <div data-testid={`text-catalysts-${analysisId}`}>
+          <div className="flex items-center gap-2 flex-wrap mb-2">
+            <Zap className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Catalysts</span>
+          </div>
+          {typeof data.catalysts === "string" ? (
+            <p className="text-sm leading-relaxed">{data.catalysts}</p>
+          ) : (
+            <ul className="space-y-1.5">
+              {data.catalysts.map((catalyst, i) => (
+                <li key={i} className="text-sm flex items-start gap-2">
+                  <ArrowRight className="h-3 w-3 text-muted-foreground mt-1 shrink-0" />
+                  <span>{catalyst}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {data.technicalAnalysis && (
+        <div data-testid={`text-technical-${analysisId}`}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setExpanded(!expanded)}
+            className="w-full text-[11px] text-muted-foreground"
+            data-testid={`button-expand-technical-${analysisId}`}
+          >
+            {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            {expanded ? "Hide Technical Details" : "Show Technical Details"}
+          </Button>
+          {expanded && (
+            <div className="mt-2 rounded-md bg-muted/30 p-4 space-y-2">
+              {typeof data.technicalAnalysis === "string" ? (
+                <p className="text-sm leading-relaxed">{data.technicalAnalysis}</p>
+              ) : (
+                Object.entries(data.technicalAnalysis).map(([key, value]) => (
+                  <div key={key} className="flex items-start gap-3 flex-wrap">
+                    <span className="text-xs text-muted-foreground shrink-0 w-32">{formatTechnicalKey(key)}</span>
+                    <span className="text-xs font-medium flex-1">{formatTechnicalValue(key, value)}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AnalysisCard({ analysis, tickers }: { analysis: Analysis; tickers: Ticker[] }) {
   const ticker = tickers.find(t => t.id === analysis.tickerId);
+  const parsedResult = analysis.result ? tryParseJSON(analysis.result) : null;
+
   return (
     <Card data-testid={`card-analysis-${analysis.id}`}>
       <CardContent className="p-4 space-y-3">
@@ -68,16 +263,20 @@ function AnalysisCard({ analysis, tickers }: { analysis: Analysis; tickers: Tick
           <p className="text-sm text-muted-foreground">{analysis.question}</p>
         )}
         {analysis.result && (
-          <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap text-sm border-t pt-3" data-testid={`text-analysis-result-${analysis.id}`}>
-            {analysis.result}
-          </div>
+          parsedResult ? (
+            <StructuredResult data={parsedResult} analysisId={analysis.id} />
+          ) : (
+            <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap text-sm border-t pt-3" data-testid={`text-analysis-result-${analysis.id}`}>
+              {analysis.result}
+            </div>
+          )
         )}
-        {analysis.confidence !== null && analysis.confidence !== undefined && (
+        {!parsedResult && analysis.confidence !== null && analysis.confidence !== undefined && (
           <div className="text-xs text-muted-foreground">
             Confidence: {analysis.confidence}%
           </div>
         )}
-        <div className="text-xs text-muted-foreground">
+        <div className="text-xs text-muted-foreground" data-testid={`text-analysis-date-${analysis.id}`}>
           {new Date(analysis.createdAt).toLocaleString()}
         </div>
       </CardContent>
