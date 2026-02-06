@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  Mac Studio Auto-Sync LaunchDaemon
+  
+  SETUP:
+  1. Copy to Mac Studio:
+     scp mac-studio-auto-sync.plist mac-studio:/Library/LaunchDaemons/com.consulting-platform.autosync.plist
+  2. Copy sync script:
+     scp mac-studio-auto-sync.sh mac-studio:/opt/consulting-platform/mac-studio-auto-sync.sh
+     ssh mac-studio "chmod +x /opt/consulting-platform/mac-studio-auto-sync.sh"
+  3. Load the daemon:
+     ssh mac-studio "sudo launchctl load /Library/LaunchDaemons/com.consulting-platform.autosync.plist"
+  4. Verify it's running:
+     ssh mac-studio "sudo launchctl list | grep consulting"
+  
+  This runs the sync check every 300 seconds (5 minutes).
+  Adjust StartInterval to change frequency.
+-->
+<dict>
+    <key>Label</key>
+    <string>com.consulting-platform.autosync</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/consulting-platform/mac-studio-auto-sync.sh</string>
+    </array>
+    <key>StartInterval</key>
+    <integer>300</integer>
+    <key>WorkingDirectory</key>
+    <string>/opt/consulting-platform</string>
+    <key>StandardOutPath</key>
+    <string>/opt/consulting-platform/logs/auto-sync.log</string>
+    <key>StandardErrorPath</key>
+    <string>/opt/consulting-platform/logs/auto-sync-error.log</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <false/>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+        <key>PROJECT_DIR</key>
+        <string>/opt/consulting-platform</string>
+        <key>REPO_BRANCH</key>
+        <string>main</string>
+    </dict>
+</dict>
+</plist>

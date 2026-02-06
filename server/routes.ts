@@ -152,96 +152,7 @@ export async function registerRoutes(
       await storage.deleteFinancialDataByTicker(tickerId);
       await storage.deletePriceHistoryByTicker(tickerId);
 
-      if (data.incomeStatements.length > 0) {
-        for (const stmt of data.incomeStatements) {
-          await storage.createFinancialData({
-            tickerId,
-            dataType: "income_statement",
-            period: "annual",
-            fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
-            fiscalQuarter: null,
-            data: stmt,
-          });
-        }
-      }
-
-      if (data.balanceSheets.length > 0) {
-        for (const stmt of data.balanceSheets) {
-          await storage.createFinancialData({
-            tickerId,
-            dataType: "balance_sheet",
-            period: "annual",
-            fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
-            fiscalQuarter: null,
-            data: stmt,
-          });
-        }
-      }
-
-      if (data.cashFlows.length > 0) {
-        for (const stmt of data.cashFlows) {
-          await storage.createFinancialData({
-            tickerId,
-            dataType: "cash_flow",
-            period: "annual",
-            fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
-            fiscalQuarter: null,
-            data: stmt,
-          });
-        }
-      }
-
-      if (data.keyMetrics.length > 0) {
-        for (const item of data.keyMetrics) {
-          await storage.createFinancialData({
-            tickerId,
-            dataType: "key_metrics",
-            period: "annual",
-            fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4),
-            fiscalQuarter: null,
-            data: item,
-          });
-        }
-      }
-
-      if (data.ratios.length > 0) {
-        for (const item of data.ratios) {
-          await storage.createFinancialData({
-            tickerId,
-            dataType: "ratios",
-            period: "annual",
-            fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4),
-            fiscalQuarter: null,
-            data: item,
-          });
-        }
-      }
-
-      if (data.earnings.length > 0) {
-        for (const item of data.earnings) {
-          await storage.createFinancialData({
-            tickerId,
-            dataType: "earnings",
-            period: null,
-            fiscalYear: item.fiscalYear || item.date?.substring(0, 4) || null,
-            fiscalQuarter: null,
-            data: item,
-          });
-        }
-      }
-
-      for (const p of data.prices) {
-        await storage.createPriceHistory({
-          tickerId,
-          date: p.date,
-          open: p.open,
-          high: p.high,
-          low: p.low,
-          close: p.close,
-          volume: p.volume,
-          adjClose: p.adjClose,
-        });
-      }
+      const counts = await storeAllFinancialData(tickerId, data);
 
       await storage.updateTicker(tickerId, {
         lastDataPull: new Date(),
@@ -251,18 +162,7 @@ export async function registerRoutes(
         changesPercentage: data.profile?.changePercentage || ticker.changesPercentage,
       } as any);
 
-      res.json({
-        success: true,
-        counts: {
-          incomeStatements: data.incomeStatements.length,
-          balanceSheets: data.balanceSheets.length,
-          cashFlows: data.cashFlows.length,
-          keyMetrics: data.keyMetrics.length,
-          ratios: data.ratios.length,
-          earnings: data.earnings.length,
-          priceHistory: data.prices.length,
-        },
-      });
+      res.json({ success: true, counts });
     } catch (error) {
       console.error("Error pulling financial data:", error);
       res.status(500).json({ error: "Failed to pull financial data" });
@@ -796,48 +696,8 @@ export async function registerRoutes(
 
       let context = "";
       for (const tickerId of tickerIds) {
-        const ticker = await storage.getTicker(tickerId);
-        if (!ticker) continue;
-
-        context += `\n\n=== ${ticker.symbol} (${ticker.companyName}) ===\n`;
-        context += `Sector: ${ticker.sector || "N/A"} | Industry: ${ticker.industry || "N/A"}\n`;
-        context += `Price: $${ticker.price || "N/A"} | Market Cap: $${ticker.marketCap ? (ticker.marketCap / 1e9).toFixed(1) + "B" : "N/A"}\n`;
-
-        const financials = await storage.getFinancialDataByTicker(tickerId);
-        const incomeStmts = financials.filter(f => f.dataType === "income_statement").slice(0, 3);
-        const keyMetrics = financials.filter(f => f.dataType === "key_metrics").slice(0, 2);
-        const ratios = financials.filter(f => f.dataType === "ratios").slice(0, 2);
-
-        if (incomeStmts.length > 0) {
-          context += "\nIncome Statements (recent):\n";
-          for (const stmt of incomeStmts) {
-            const d = stmt.data as any;
-            context += `  ${d.date || stmt.fiscalYear}: Revenue=$${(d.revenue/1e6).toFixed(0)}M, Net Income=$${(d.netIncome/1e6).toFixed(0)}M, EPS=$${d.eps}\n`;
-          }
-        }
-
-        if (keyMetrics.length > 0) {
-          context += "\nKey Metrics:\n";
-          for (const m of keyMetrics) {
-            const d = m.data as any;
-            context += `  ${d.date || m.fiscalYear}: P/E=${d.peRatio?.toFixed(1)}, ROE=${(d.roe * 100)?.toFixed(1)}%, Debt/Equity=${d.debtToEquity?.toFixed(2)}\n`;
-          }
-        }
-
-        if (ratios.length > 0) {
-          context += "\nFinancial Ratios:\n";
-          for (const r of ratios) {
-            const d = r.data as any;
-            context += `  ${d.date || r.fiscalYear}: Gross Margin=${(d.grossProfitMargin * 100)?.toFixed(1)}%, Net Margin=${(d.netProfitMargin * 100)?.toFixed(1)}%, Current Ratio=${d.currentRatio?.toFixed(2)}\n`;
-          }
-        }
-
-        const prices = await storage.getPriceHistory(tickerId, 30);
-        if (prices.length > 0) {
-          const latest = prices[0];
-          const oldest = prices[prices.length - 1];
-          context += `\nPrice (30 days): $${oldest?.close?.toFixed(2)} -> $${latest?.close?.toFixed(2)}\n`;
-        }
+        const tickerContext = await buildTickerContext(tickerId);
+        if (tickerContext) context += "\n\n" + tickerContext;
       }
 
       const prompt = question || "Provide a comprehensive analysis of these companies including investment thesis, risks, and trading recommendations.";
@@ -1003,6 +863,75 @@ Format your response as JSON with keys: hypotheses, valueLevers, executiveSummar
   return JSON.parse(content);
 }
 
+async function storeFinancialItems(tickerId: number, items: any[], dataType: string, period: string | null = "annual") {
+  for (const item of items) {
+    await storage.createFinancialData({
+      tickerId,
+      dataType,
+      period,
+      fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4) || null,
+      fiscalQuarter: null,
+      data: item,
+    });
+  }
+}
+
+async function storeAllFinancialData(tickerId: number, data: Awaited<ReturnType<typeof fmp.pullAllFinancialData>>) {
+  const dataMap: Array<[string, any[], string | null]> = [
+    ["income_statement", data.incomeStatements, "annual"],
+    ["balance_sheet", data.balanceSheets, "annual"],
+    ["cash_flow", data.cashFlows, "annual"],
+    ["key_metrics", data.keyMetrics, "annual"],
+    ["ratios", data.ratios, "annual"],
+    ["earnings", data.earnings, null],
+    ["key_metrics_ttm", data.keyMetricsTTM, "ttm"],
+    ["ratios_ttm", data.ratiosTTM, "ttm"],
+    ["enterprise_values", data.enterpriseValues, "annual"],
+    ["owner_earnings", data.ownerEarnings, "annual"],
+    ["dcf", data.dcf, null],
+    ["company_rating", data.companyRating, null],
+    ["historical_rating", data.historicalRating, null],
+    ["financial_score", data.financialScore, null],
+    ["analyst_estimates", data.analystEstimates, "annual"],
+    ["price_target", data.priceTarget, null],
+    ["analyst_recommendations", data.analystRecommendations, null],
+    ["earnings_calendar", data.earningsCalendar, null],
+    ["institutional_ownership", data.institutionalOwnership, null],
+    ["dividends", data.dividends, null],
+    ["stock_news", data.stockNews, null],
+    ["press_releases", data.pressReleases, null],
+    ["social_sentiment", data.socialSentiment, null],
+    ["esg_ratings", data.esgRatings, null],
+    ["sec_filings", data.secFilings, null],
+    ["full_financial_statement", data.fullFinancialStatement, "annual"],
+    ["earnings_transcripts", data.earningsTranscripts, null],
+  ];
+
+  const counts: Record<string, number> = {};
+  for (const [dataType, items, period] of dataMap) {
+    if (items && items.length > 0) {
+      await storeFinancialItems(tickerId, items, dataType, period);
+      counts[dataType] = items.length;
+    }
+  }
+
+  for (const p of data.prices) {
+    await storage.createPriceHistory({
+      tickerId,
+      date: p.date,
+      open: p.open,
+      high: p.high,
+      low: p.low,
+      close: p.close,
+      volume: p.volume,
+      adjClose: p.adjClose,
+    });
+  }
+  counts["price_history"] = data.prices.length;
+
+  return counts;
+}
+
 async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
   try {
     await storage.updateTicker(tickerId, { dataStatus: "fetching" } as any);
@@ -1012,84 +941,7 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
     await storage.deleteFinancialDataByTicker(tickerId);
     await storage.deletePriceHistoryByTicker(tickerId);
 
-    for (const stmt of data.incomeStatements) {
-      await storage.createFinancialData({
-        tickerId,
-        dataType: "income_statement",
-        period: "annual",
-        fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
-        fiscalQuarter: null,
-        data: stmt,
-      });
-    }
-
-    for (const stmt of data.balanceSheets) {
-      await storage.createFinancialData({
-        tickerId,
-        dataType: "balance_sheet",
-        period: "annual",
-        fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
-        fiscalQuarter: null,
-        data: stmt,
-      });
-    }
-
-    for (const stmt of data.cashFlows) {
-      await storage.createFinancialData({
-        tickerId,
-        dataType: "cash_flow",
-        period: "annual",
-        fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
-        fiscalQuarter: null,
-        data: stmt,
-      });
-    }
-
-    for (const item of data.keyMetrics) {
-      await storage.createFinancialData({
-        tickerId,
-        dataType: "key_metrics",
-        period: "annual",
-        fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4),
-        fiscalQuarter: null,
-        data: item,
-      });
-    }
-
-    for (const item of data.ratios) {
-      await storage.createFinancialData({
-        tickerId,
-        dataType: "ratios",
-        period: "annual",
-        fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4),
-        fiscalQuarter: null,
-        data: item,
-      });
-    }
-
-    for (const item of data.earnings) {
-      await storage.createFinancialData({
-        tickerId,
-        dataType: "earnings",
-        period: null,
-        fiscalYear: item.fiscalYear || item.date?.substring(0, 4) || null,
-        fiscalQuarter: null,
-        data: item,
-      });
-    }
-
-    for (const p of data.prices) {
-      await storage.createPriceHistory({
-        tickerId,
-        date: p.date,
-        open: p.open,
-        high: p.high,
-        low: p.low,
-        close: p.close,
-        volume: p.volume,
-        adjClose: p.adjClose,
-      });
-    }
+    const counts = await storeAllFinancialData(tickerId, data);
 
     await storage.updateTicker(tickerId, {
       lastDataPull: new Date(),
@@ -1099,11 +951,21 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
       changesPercentage: data.profile?.changePercentage || undefined,
     } as any);
 
-    console.log(`Background data fetch complete for ticker ${symbol} (id: ${tickerId})`);
+    console.log(`Background data fetch complete for ticker ${symbol} (id: ${tickerId}):`, counts);
   } catch (error) {
     console.error(`Background data fetch failed for ticker ${symbol}:`, error);
     await storage.updateTicker(tickerId, { dataStatus: "error" } as any);
   }
+}
+
+function safeNum(val: any, decimals = 1): string {
+  if (val === null || val === undefined || isNaN(val)) return "N/A";
+  return typeof val === "number" ? val.toFixed(decimals) : String(val);
+}
+
+function safeMil(val: any): string {
+  if (val === null || val === undefined || isNaN(val)) return "N/A";
+  return `$${(val / 1e6).toFixed(0)}M`;
 }
 
 async function buildTickerContext(tickerId: number): Promise<string> {
@@ -1115,58 +977,163 @@ async function buildTickerContext(tickerId: number): Promise<string> {
   context += `Price: $${ticker.price || "N/A"} | Market Cap: $${ticker.marketCap ? (ticker.marketCap / 1e9).toFixed(1) + "B" : "N/A"}\n`;
 
   const financials = await storage.getFinancialDataByTicker(tickerId);
-  const incomeStmts = financials.filter(f => f.dataType === "income_statement").slice(0, 3);
-  const balanceSheets = financials.filter(f => f.dataType === "balance_sheet").slice(0, 3);
-  const cashFlows = financials.filter(f => f.dataType === "cash_flow").slice(0, 3);
-  const keyMetrics = financials.filter(f => f.dataType === "key_metrics").slice(0, 2);
-  const ratios = financials.filter(f => f.dataType === "ratios").slice(0, 2);
-  const earnings = financials.filter(f => f.dataType === "earnings").slice(0, 5);
 
+  const getItems = (type: string, limit = 3) => financials.filter(f => f.dataType === type).slice(0, limit);
+
+  const incomeStmts = getItems("income_statement", 3);
   if (incomeStmts.length > 0) {
     context += "\nIncome Statements (recent):\n";
     for (const stmt of incomeStmts) {
       const d = stmt.data as any;
-      context += `  ${d.date || stmt.fiscalYear}: Revenue=$${(d.revenue/1e6).toFixed(0)}M, Net Income=$${(d.netIncome/1e6).toFixed(0)}M, EPS=$${d.eps}, Gross Profit=$${(d.grossProfit/1e6).toFixed(0)}M\n`;
+      context += `  ${d.date || stmt.fiscalYear}: Revenue=${safeMil(d.revenue)}, Net Income=${safeMil(d.netIncome)}, EPS=$${safeNum(d.eps, 2)}, Gross Profit=${safeMil(d.grossProfit)}\n`;
     }
   }
 
+  const balanceSheets = getItems("balance_sheet", 3);
   if (balanceSheets.length > 0) {
     context += "\nBalance Sheets (recent):\n";
     for (const stmt of balanceSheets) {
       const d = stmt.data as any;
-      context += `  ${d.date || stmt.fiscalYear}: Total Assets=$${(d.totalAssets/1e6).toFixed(0)}M, Total Debt=$${(d.totalDebt/1e6).toFixed(0)}M, Cash=$${(d.cashAndCashEquivalents/1e6).toFixed(0)}M\n`;
+      context += `  ${d.date || stmt.fiscalYear}: Total Assets=${safeMil(d.totalAssets)}, Total Debt=${safeMil(d.totalDebt)}, Cash=${safeMil(d.cashAndCashEquivalents)}\n`;
     }
   }
 
+  const cashFlows = getItems("cash_flow", 3);
   if (cashFlows.length > 0) {
     context += "\nCash Flows (recent):\n";
     for (const stmt of cashFlows) {
       const d = stmt.data as any;
-      context += `  ${d.date || stmt.fiscalYear}: Operating CF=$${(d.operatingCashFlow/1e6).toFixed(0)}M, CapEx=$${(d.capitalExpenditure/1e6).toFixed(0)}M, Free CF=$${(d.freeCashFlow/1e6).toFixed(0)}M\n`;
+      context += `  ${d.date || stmt.fiscalYear}: Operating CF=${safeMil(d.operatingCashFlow)}, CapEx=${safeMil(d.capitalExpenditure)}, Free CF=${safeMil(d.freeCashFlow)}\n`;
     }
   }
 
+  const keyMetrics = getItems("key_metrics", 2);
   if (keyMetrics.length > 0) {
     context += "\nKey Metrics:\n";
     for (const m of keyMetrics) {
       const d = m.data as any;
-      context += `  ${d.date || m.fiscalYear}: P/E=${d.peRatio?.toFixed(1)}, ROE=${(d.roe * 100)?.toFixed(1)}%, Debt/Equity=${d.debtToEquity?.toFixed(2)}\n`;
+      context += `  ${d.date || m.fiscalYear}: P/E=${safeNum(d.peRatio)}, ROE=${safeNum(d.roe ? d.roe * 100 : null)}%, Debt/Equity=${safeNum(d.debtToEquity, 2)}\n`;
     }
   }
 
+  const ratios = getItems("ratios", 2);
   if (ratios.length > 0) {
     context += "\nFinancial Ratios:\n";
     for (const r of ratios) {
       const d = r.data as any;
-      context += `  ${d.date || r.fiscalYear}: Gross Margin=${(d.grossProfitMargin * 100)?.toFixed(1)}%, Net Margin=${(d.netProfitMargin * 100)?.toFixed(1)}%, Current Ratio=${d.currentRatio?.toFixed(2)}\n`;
+      context += `  ${d.date || r.fiscalYear}: Gross Margin=${safeNum(d.grossProfitMargin ? d.grossProfitMargin * 100 : null)}%, Net Margin=${safeNum(d.netProfitMargin ? d.netProfitMargin * 100 : null)}%, Current Ratio=${safeNum(d.currentRatio, 2)}\n`;
     }
   }
 
+  const earnings = getItems("earnings", 5);
   if (earnings.length > 0) {
     context += "\nEarnings Surprises:\n";
     for (const e of earnings) {
       const d = e.data as any;
-      context += `  ${d.date}: Actual EPS=$${d.actualEarningResult}, Estimated=$${d.estimatedEarning}\n`;
+      context += `  ${d.date}: Actual EPS=$${safeNum(d.actualEarningResult, 2)}, Estimated=$${safeNum(d.estimatedEarning, 2)}\n`;
+    }
+  }
+
+  const dcf = getItems("dcf", 1);
+  if (dcf.length > 0) {
+    const d = dcf[0].data as any;
+    context += `\nDCF Valuation: Intrinsic Value=$${safeNum(d.dcf, 2)}, Stock Price=$${safeNum(d.stockPrice, 2)}\n`;
+  }
+
+  const rating = getItems("company_rating", 1);
+  if (rating.length > 0) {
+    const d = rating[0].data as any;
+    context += `\nCompany Rating: ${d.rating || "N/A"} (Score: ${d.ratingScore || "N/A"}) - DCF: ${d.ratingDetailsDCFRecommendation || "N/A"}, ROE: ${d.ratingDetailsROERecommendation || "N/A"}, P/E: ${d.ratingDetailsPERecommendation || "N/A"}\n`;
+  }
+
+  const score = getItems("financial_score", 1);
+  if (score.length > 0) {
+    const d = score[0].data as any;
+    context += `\nFinancial Score: Altman=${safeNum(d.altmanZScore, 2)}, Piotroski=${safeNum(d.piotroskiScore, 0)}\n`;
+  }
+
+  const ev = getItems("enterprise_values", 2);
+  if (ev.length > 0) {
+    context += "\nEnterprise Values:\n";
+    for (const item of ev) {
+      const d = item.data as any;
+      context += `  ${d.date || item.fiscalYear}: EV=${safeMil(d.enterpriseValue)}, EV/Revenue=${safeNum(d.evToRevenue, 2)}, EV/EBITDA=${safeNum(d.evToEbitda, 2)}\n`;
+    }
+  }
+
+  const estimates = getItems("analyst_estimates", 3);
+  if (estimates.length > 0) {
+    context += "\nAnalyst Estimates:\n";
+    for (const item of estimates) {
+      const d = item.data as any;
+      context += `  ${d.date || item.fiscalYear}: Est. Revenue=${safeMil(d.estimatedRevenueAvg)}, Est. EPS=$${safeNum(d.estimatedEpsAvg, 2)}\n`;
+    }
+  }
+
+  const targets = getItems("price_target", 5);
+  if (targets.length > 0) {
+    context += "\nAnalyst Price Targets (recent):\n";
+    for (const item of targets) {
+      const d = item.data as any;
+      context += `  ${d.publishedDate || "N/A"}: ${d.analystName || "Analyst"} (${d.analystCompany || "N/A"}) - Target=$${safeNum(d.priceTarget, 2)} (was $${safeNum(d.adjPriceTarget || d.priceWhenPosted, 2)})\n`;
+    }
+  }
+
+  const recs = getItems("analyst_recommendations", 3);
+  if (recs.length > 0) {
+    context += "\nAnalyst Recommendations:\n";
+    for (const item of recs) {
+      const d = item.data as any;
+      context += `  ${d.date || "N/A"}: Buy=${d.analystRatingsBuy || 0}, Hold=${d.analystRatingsHold || 0}, Sell=${d.analystRatingsSell || 0}, Strong Buy=${d.analystRatingsStrongBuy || 0}\n`;
+    }
+  }
+
+  const ownership = getItems("institutional_ownership", 5);
+  if (ownership.length > 0) {
+    context += "\nTop Institutional Owners:\n";
+    for (const item of ownership) {
+      const d = item.data as any;
+      context += `  ${d.investorName || d.holder || "Unknown"}: ${safeNum(d.ownershipPercent ? d.ownershipPercent * 100 : d.weight, 2)}% (${d.sharesNumber ? (d.sharesNumber / 1e6).toFixed(1) + "M shares" : "N/A"})\n`;
+    }
+  }
+
+  const divs = getItems("dividends", 5);
+  if (divs.length > 0) {
+    context += "\nRecent Dividends:\n";
+    for (const item of divs) {
+      const d = item.data as any;
+      context += `  ${d.date || d.paymentDate || "N/A"}: $${safeNum(d.dividend || d.adjDividend, 4)} per share\n`;
+    }
+  }
+
+  const esg = getItems("esg_ratings", 1);
+  if (esg.length > 0) {
+    const d = esg[0].data as any;
+    context += `\nESG Rating: Environment=${safeNum(d.environmentalScore, 0)}, Social=${safeNum(d.socialScore, 0)}, Governance=${safeNum(d.governanceScore, 0)}, Total=${safeNum(d.ESGScore || d.totalEsg, 0)}\n`;
+  }
+
+  const news = getItems("stock_news", 5);
+  if (news.length > 0) {
+    context += "\nRecent News Headlines:\n";
+    for (const item of news) {
+      const d = item.data as any;
+      context += `  ${d.publishedDate?.substring(0, 10) || "N/A"}: ${d.title || "N/A"}\n`;
+    }
+  }
+
+  const transcripts = getItems("earnings_transcripts", 1);
+  if (transcripts.length > 0) {
+    const d = transcripts[0].data as any;
+    context += `\nLatest Earnings Call Transcript (${d.date || "N/A"}, Q${d.period || "?"} ${d.year || ""}):\n`;
+    context += `  ${d.content?.substring(0, 2000) || "N/A"}\n`;
+  }
+
+  const ownerEarn = getItems("owner_earnings", 2);
+  if (ownerEarn.length > 0) {
+    context += "\nOwner Earnings:\n";
+    for (const item of ownerEarn) {
+      const d = item.data as any;
+      context += `  ${d.date || item.fiscalYear}: Owner Earnings=${safeMil(d.ownerEarnings)}, Growth Rate=${safeNum(d.growthCapex ? d.growthCapex * 100 : null)}%\n`;
     }
   }
 
@@ -1177,7 +1144,7 @@ async function buildTickerContext(tickerId: number): Promise<string> {
     const highPrice = Math.max(...prices.map(p => p.high || 0));
     const lowPrice = Math.min(...prices.filter(p => p.low && p.low > 0).map(p => p.low!));
     context += `\nPrice History (${prices.length} days): $${oldest?.close?.toFixed(2)} -> $${latest?.close?.toFixed(2)}\n`;
-    context += `  52-period High: $${highPrice.toFixed(2)}, Low: $${lowPrice.toFixed(2)}\n`;
+    context += `  Period High: $${highPrice.toFixed(2)}, Low: $${lowPrice.toFixed(2)}\n`;
   }
 
   return context;

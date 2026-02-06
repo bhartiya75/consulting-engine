@@ -6,9 +6,9 @@ AI-powered multi-service platform combining **consulting diagnostics** and **tra
 
 ### Core Flow
 1. Add a company (ticker) to watchlist
-2. FMP financial data auto-fetches in background (income statements, balance sheets, ratios, prices)
+2. FMP financial data auto-fetches in background (28 concurrent API calls per ticker)
 3. Select company on Analysis page → choose consulting or trading analysis type
-4. AI (Ollama/OpenAI) analyzes financial data and returns insights
+4. AI (Ollama/OpenAI) analyzes comprehensive financial data and returns insights
 
 ### Consulting Intelligence
 - Generates **hypotheses**, **value levers**, **risks**, **executive summaries**
@@ -143,8 +143,61 @@ Gateway on port 18789 for multi-platform messaging (Discord, Telegram, etc.).
 - `manage.sh` - Management (status, logs, sync)
 - Services: app (5000), db (5432), langflow (7860), ollama (11434), cloudflared
 
+## FMP Data Pipeline (per ticker)
+
+All data stored in `financial_data` table with `dataType` discriminator. Uses `/stable/` API base URL.
+
+### Working Data Types (15 types + prices)
+| dataType | Source Endpoint | Records |
+|---|---|---|
+| `income_statement` | `/income-statement` | 5 annual |
+| `balance_sheet` | `/balance-sheet-statement` | 5 annual |
+| `cash_flow` | `/cash-flow-statement` | 5 annual |
+| `key_metrics` | `/key-metrics` | 5 annual |
+| `ratios` | `/ratios` | 5 annual |
+| `key_metrics_ttm` | `/key-metrics-ttm` | 1 TTM |
+| `ratios_ttm` | `/ratios-ttm` | 1 TTM |
+| `enterprise_values` | `/enterprise-values` | 5 annual |
+| `owner_earnings` | `/owner-earnings` | 5 annual |
+| `dcf` | `/discounted-cash-flow` | 1 current |
+| `analyst_estimates` | `/analyst-estimates` | 5 annual |
+| `esg_ratings` | `/esg-ratings` | ~30 years |
+| `full_financial_statement` | `/financial-statement-full-as-reported` | 3 annual |
+| `earnings_transcripts` | `/earning-call-transcript` | 2 recent quarters |
+| `dividends` | `/dividends-company` | history |
+| `price_history` | `/historical-price-eod/full` | ~251 days |
+
+### Endpoints Ready (returning empty on current plan)
+`company_rating`, `historical_rating`, `financial_score`, `price_target`, `analyst_recommendations`, `earnings_calendar`, `institutional_ownership`, `stock_news`, `press_releases`, `social_sentiment`, `sec_filings`
+
+All fetch functions exist in `fmp.ts` with `fmpFetchSafe` wrapper (graceful empty fallback).
+
+## Mac Studio Auto-Sync
+
+Fully automated deployment pipeline: Replit -> GitHub -> Mac Studio
+
+### Files
+- `mac-studio-auto-sync.sh` - Sync script (git fetch, compare, pull, docker rebuild)
+- `mac-studio-auto-sync.plist` - macOS LaunchDaemon (runs every 5 min)
+
+### Setup (one-time on Mac Studio)
+```bash
+scp mac-studio-auto-sync.sh mac-studio:/opt/consulting-platform/
+scp mac-studio-auto-sync.plist mac-studio:/Library/LaunchDaemons/com.consulting-platform.autosync.plist
+ssh mac-studio "chmod +x /opt/consulting-platform/mac-studio-auto-sync.sh"
+ssh mac-studio "sudo launchctl load /Library/LaunchDaemons/com.consulting-platform.autosync.plist"
+```
+
 ## Recent Changes
 
+- **Feb 2026**: Expanded FMP data pipeline from 6 to 28 endpoint calls per ticker
+  - Added TTM metrics, enterprise values, DCF, owner earnings, analyst estimates
+  - Added ESG ratings, as-reported financials, earnings transcripts, dividends
+  - Refactored data storage with `storeAllFinancialData` helper (DRY)
+  - Enhanced `buildTickerContext` with all new data types for richer AI analysis
+  - Reused `buildTickerContext` in trading analysis route (eliminated duplicate code)
+- **Feb 2026**: Mac Studio auto-sync (launchd/cron, zero manual intervention)
+- **Feb 2026**: FMP API migrated from deprecated /api/v3/ to /stable/ endpoints
 - **Feb 2026**: Simplified to company-centric architecture
   - Removed project/document/run/artifact routes (tables kept in DB)
   - Added `analyses` table for unified consulting + trading analysis
