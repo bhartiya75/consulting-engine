@@ -1,4 +1,4 @@
-const FMP_BASE_URL = "https://financialmodelingprep.com/api/v3";
+const FMP_BASE_URL = "https://financialmodelingprep.com/stable";
 
 function getApiKey(): string {
   const key = process.env.FMP_API_KEY;
@@ -20,16 +20,26 @@ async function fmpFetch<T>(endpoint: string, params: Record<string, string> = {}
   return res.json() as Promise<T>;
 }
 
+async function fmpFetchSafe<T>(endpoint: string, params: Record<string, string> = {}, fallback: T): Promise<T> {
+  try {
+    return await fmpFetch<T>(endpoint, params);
+  } catch (e) {
+    console.warn(`FMP endpoint ${endpoint} failed:`, (e as Error).message);
+    return fallback;
+  }
+}
+
 export interface FMPProfile {
   symbol: string;
   companyName: string;
   exchange: string;
   sector: string;
   industry: string;
-  mktCap: number;
+  marketCap: number;
+  mktCap?: number;
   price: number;
-  changes: number;
-  changesPercentage: string;
+  change: number;
+  changePercentage: number;
   description: string;
   ceo: string;
   country: string;
@@ -41,7 +51,7 @@ export interface FMPQuote {
   symbol: string;
   name: string;
   price: number;
-  changesPercentage: number;
+  changePercentage: number;
   change: number;
   dayLow: number;
   dayHigh: number;
@@ -68,53 +78,72 @@ export interface FMPHistoricalPrice {
 }
 
 export async function searchTickers(query: string): Promise<Array<{ symbol: string; name: string; exchange: string }>> {
-  return fmpFetch(`/search`, { query, limit: "10" });
+  const [symbolResults, nameResults] = await Promise.all([
+    fmpFetchSafe<Array<{ symbol: string; name: string; exchangeFullName: string; exchange: string }>>(`/search-symbol`, { query, limit: "5" }, []),
+    fmpFetchSafe<Array<{ symbol: string; name: string; exchangeFullName: string; exchange: string }>>(`/search-name`, { query, limit: "5" }, []),
+  ]);
+
+  const seen = new Set<string>();
+  const combined: Array<{ symbol: string; name: string; exchange: string }> = [];
+
+  for (const r of [...(symbolResults || []), ...(nameResults || [])]) {
+    if (!seen.has(r.symbol)) {
+      seen.add(r.symbol);
+      combined.push({
+        symbol: r.symbol,
+        name: r.name,
+        exchange: r.exchange || r.exchangeFullName || "",
+      });
+    }
+  }
+
+  return combined.slice(0, 10);
 }
 
 export async function getCompanyProfile(symbol: string): Promise<FMPProfile | null> {
-  const data = await fmpFetch<FMPProfile[]>(`/profile/${symbol}`);
+  const data = await fmpFetch<FMPProfile[]>(`/profile`, { symbol });
   return data?.[0] || null;
 }
 
 export async function getQuote(symbol: string): Promise<FMPQuote | null> {
-  const data = await fmpFetch<FMPQuote[]>(`/quote/${symbol}`);
+  const data = await fmpFetch<FMPQuote[]>(`/quote`, { symbol });
   return data?.[0] || null;
 }
 
 export async function getBatchQuotes(symbols: string[]): Promise<FMPQuote[]> {
   if (symbols.length === 0) return [];
-  return fmpFetch<FMPQuote[]>(`/quote/${symbols.join(",")}`);
+  return fmpFetch<FMPQuote[]>(`/quote`, { symbol: symbols.join(",") });
 }
 
 export async function getIncomeStatement(symbol: string, period: "annual" | "quarter" = "annual", limit = 5): Promise<any[]> {
-  return fmpFetch(`/income-statement/${symbol}`, { period, limit: limit.toString() });
+  return fmpFetchSafe(`/income-statement`, { symbol, period, limit: limit.toString() }, []);
 }
 
 export async function getBalanceSheet(symbol: string, period: "annual" | "quarter" = "annual", limit = 5): Promise<any[]> {
-  return fmpFetch(`/balance-sheet-statement/${symbol}`, { period, limit: limit.toString() });
+  return fmpFetchSafe(`/balance-sheet-statement`, { symbol, period, limit: limit.toString() }, []);
 }
 
 export async function getCashFlow(symbol: string, period: "annual" | "quarter" = "annual", limit = 5): Promise<any[]> {
-  return fmpFetch(`/cash-flow-statement/${symbol}`, { period, limit: limit.toString() });
+  return fmpFetchSafe(`/cash-flow-statement`, { symbol, period, limit: limit.toString() }, []);
 }
 
 export async function getKeyMetrics(symbol: string, period: "annual" | "quarter" = "annual", limit = 5): Promise<any[]> {
-  return fmpFetch(`/key-metrics/${symbol}`, { period, limit: limit.toString() });
+  return fmpFetchSafe(`/key-metrics`, { symbol, period, limit: limit.toString() }, []);
 }
 
 export async function getFinancialRatios(symbol: string, period: "annual" | "quarter" = "annual", limit = 5): Promise<any[]> {
-  return fmpFetch(`/ratios/${symbol}`, { period, limit: limit.toString() });
+  return fmpFetchSafe(`/ratios`, { symbol, period, limit: limit.toString() }, []);
 }
 
 export async function getEarnings(symbol: string, limit = 10): Promise<any[]> {
-  return fmpFetch(`/earnings-surprises/${symbol}`, { limit: limit.toString() });
+  return fmpFetchSafe(`/earnings-surprises`, { symbol, limit: limit.toString() }, []);
 }
 
-export async function getHistoricalPrices(symbol: string, from?: string, to?: string): Promise<{ historical: FMPHistoricalPrice[] }> {
-  const params: Record<string, string> = {};
+export async function getHistoricalPrices(symbol: string, from?: string, to?: string): Promise<FMPHistoricalPrice[]> {
+  const params: Record<string, string> = { symbol };
   if (from) params.from = from;
   if (to) params.to = to;
-  return fmpFetch(`/historical-price-full/${symbol}`, params);
+  return fmpFetchSafe<FMPHistoricalPrice[]>(`/historical-price-eod/full`, params, []);
 }
 
 export async function getStockScreener(params: {
@@ -130,7 +159,7 @@ export async function getStockScreener(params: {
   if (params.sector) queryParams.sector = params.sector;
   if (params.exchange) queryParams.exchange = params.exchange;
   if (params.limit) queryParams.limit = params.limit.toString();
-  return fmpFetch(`/stock-screener`, queryParams);
+  return fmpFetchSafe(`/company-screener`, queryParams, []);
 }
 
 export async function pullAllFinancialData(symbol: string): Promise<{
@@ -147,7 +176,7 @@ export async function pullAllFinancialData(symbol: string): Promise<{
   oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
   const fromDate = oneYearAgo.toISOString().split("T")[0];
 
-  const [profile, incomeStatements, balanceSheets, cashFlows, keyMetrics, ratios, earnings, priceData] = await Promise.all([
+  const [profile, incomeStatements, balanceSheets, cashFlows, keyMetrics, ratios, earnings, prices] = await Promise.all([
     getCompanyProfile(symbol),
     getIncomeStatement(symbol, "annual", 5),
     getBalanceSheet(symbol, "annual", 5),
@@ -166,6 +195,6 @@ export async function pullAllFinancialData(symbol: string): Promise<{
     keyMetrics: keyMetrics || [],
     ratios: ratios || [],
     earnings: earnings || [],
-    prices: priceData?.historical || [],
+    prices: prices || [],
   };
 }

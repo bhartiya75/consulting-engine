@@ -111,9 +111,9 @@ export async function registerRoutes(
         exchange: profile?.exchange || null,
         sector: profile?.sector || null,
         industry: profile?.industry || null,
-        marketCap: profile?.mktCap || null,
+        marketCap: profile?.marketCap || null,
         price: profile?.price || null,
-        changesPercentage: profile ? parseFloat(profile.changesPercentage) : null,
+        changesPercentage: profile?.changePercentage || null,
         isActive: true,
         dataStatus: "fetching",
         lastDataPull: null,
@@ -158,7 +158,7 @@ export async function registerRoutes(
             tickerId,
             dataType: "income_statement",
             period: "annual",
-            fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+            fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
             fiscalQuarter: null,
             data: stmt,
           });
@@ -171,7 +171,7 @@ export async function registerRoutes(
             tickerId,
             dataType: "balance_sheet",
             period: "annual",
-            fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+            fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
             fiscalQuarter: null,
             data: stmt,
           });
@@ -184,7 +184,7 @@ export async function registerRoutes(
             tickerId,
             dataType: "cash_flow",
             period: "annual",
-            fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+            fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
             fiscalQuarter: null,
             data: stmt,
           });
@@ -197,7 +197,7 @@ export async function registerRoutes(
             tickerId,
             dataType: "key_metrics",
             period: "annual",
-            fiscalYear: item.calendarYear || item.date?.substring(0, 4),
+            fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4),
             fiscalQuarter: null,
             data: item,
           });
@@ -210,7 +210,7 @@ export async function registerRoutes(
             tickerId,
             dataType: "ratios",
             period: "annual",
-            fiscalYear: item.calendarYear || item.date?.substring(0, 4),
+            fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4),
             fiscalQuarter: null,
             data: item,
           });
@@ -223,7 +223,7 @@ export async function registerRoutes(
             tickerId,
             dataType: "earnings",
             period: null,
-            fiscalYear: item.date?.substring(0, 4) || null,
+            fiscalYear: item.fiscalYear || item.date?.substring(0, 4) || null,
             fiscalQuarter: null,
             data: item,
           });
@@ -247,8 +247,8 @@ export async function registerRoutes(
         lastDataPull: new Date(),
         dataStatus: "ready",
         price: data.profile?.price || ticker.price,
-        marketCap: data.profile?.mktCap || ticker.marketCap,
-        changesPercentage: data.profile ? parseFloat(data.profile.changesPercentage) : ticker.changesPercentage,
+        marketCap: data.profile?.marketCap || ticker.marketCap,
+        changesPercentage: data.profile?.changePercentage || ticker.changesPercentage,
       } as any);
 
       res.json({
@@ -1017,7 +1017,7 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
         tickerId,
         dataType: "income_statement",
         period: "annual",
-        fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+        fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
         fiscalQuarter: null,
         data: stmt,
       });
@@ -1028,7 +1028,7 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
         tickerId,
         dataType: "balance_sheet",
         period: "annual",
-        fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+        fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
         fiscalQuarter: null,
         data: stmt,
       });
@@ -1039,7 +1039,7 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
         tickerId,
         dataType: "cash_flow",
         period: "annual",
-        fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+        fiscalYear: stmt.fiscalYear || stmt.calendarYear || stmt.date?.substring(0, 4),
         fiscalQuarter: null,
         data: stmt,
       });
@@ -1050,7 +1050,7 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
         tickerId,
         dataType: "key_metrics",
         period: "annual",
-        fiscalYear: item.calendarYear || item.date?.substring(0, 4),
+        fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4),
         fiscalQuarter: null,
         data: item,
       });
@@ -1061,7 +1061,7 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
         tickerId,
         dataType: "ratios",
         period: "annual",
-        fiscalYear: item.calendarYear || item.date?.substring(0, 4),
+        fiscalYear: item.fiscalYear || item.calendarYear || item.date?.substring(0, 4),
         fiscalQuarter: null,
         data: item,
       });
@@ -1072,7 +1072,7 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
         tickerId,
         dataType: "earnings",
         period: null,
-        fiscalYear: item.date?.substring(0, 4) || null,
+        fiscalYear: item.fiscalYear || item.date?.substring(0, 4) || null,
         fiscalQuarter: null,
         data: item,
       });
@@ -1095,8 +1095,8 @@ async function fetchTickerDataInBackground(tickerId: number, symbol: string) {
       lastDataPull: new Date(),
       dataStatus: "ready",
       price: data.profile?.price || undefined,
-      marketCap: data.profile?.mktCap || undefined,
-      changesPercentage: data.profile ? parseFloat(data.profile.changesPercentage) : undefined,
+      marketCap: data.profile?.marketCap || undefined,
+      changesPercentage: data.profile?.changePercentage || undefined,
     } as any);
 
     console.log(`Background data fetch complete for ticker ${symbol} (id: ${tickerId})`);
