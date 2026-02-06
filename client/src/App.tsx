@@ -16,6 +16,9 @@ import ArtifactViewer from "@/pages/artifact-viewer";
 import RunProgress from "@/pages/run-progress";
 import LangflowPage from "@/pages/langflow";
 import OpenClawPage from "@/pages/openclaw";
+import TradingDashboard from "@/pages/trading-dashboard";
+import TickersPage from "@/pages/tickers";
+import TradingOrdersPage from "@/pages/trading-orders";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -29,6 +32,9 @@ function Router() {
       <Route path="/projects/:id/artifacts/:artifactId" component={ArtifactViewer} />
       <Route path="/langflow" component={LangflowPage} />
       <Route path="/openclaw" component={OpenClawPage} />
+      <Route path="/trading" component={TradingDashboard} />
+      <Route path="/trading/tickers" component={TickersPage} />
+      <Route path="/trading/orders" component={TradingOrdersPage} />
       <Route component={NotFound} />
     </Switch>
   );

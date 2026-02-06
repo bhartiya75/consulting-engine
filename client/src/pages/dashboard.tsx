@@ -8,13 +8,16 @@ import {
   ArrowRight,
   Zap,
   FileText,
-  AlertCircle
+  AlertCircle,
+  BarChart3,
+  Search,
+  Activity,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Project } from "@shared/schema";
+import type { Project, Ticker, TradingSignal } from "@shared/schema";
 
 function StatCard({ 
   title, 
@@ -121,6 +124,14 @@ export default function Dashboard() {
     queryKey: ["/api/projects"],
   });
 
+  const { data: tickers } = useQuery<Ticker[]>({
+    queryKey: ["/api/tickers"],
+  });
+
+  const { data: signals } = useQuery<TradingSignal[]>({
+    queryKey: ["/api/trading/signals"],
+  });
+
   const stats = {
     total: projects?.length || 0,
     analyzing: projects?.filter(p => p.status === "analyzing").length || 0,
@@ -129,13 +140,15 @@ export default function Dashboard() {
   };
 
   const recentProjects = projects?.slice(0, 5) || [];
+  const activeTickers = tickers?.filter(t => t.isActive) || [];
+  const activeSignals = signals?.filter(s => s.status === "active") || [];
 
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+        <h1 className="text-2xl font-bold tracking-tight" data-testid="text-dashboard-title">Dashboard</h1>
         <p className="text-muted-foreground mt-1">
-          Your AI-powered consulting workbench overview
+          AI-powered intelligence platform overview
         </p>
       </div>
 
@@ -185,11 +198,10 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* Quick Actions */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Quick Actions</CardTitle>
+            <CardTitle className="text-lg">Consulting</CardTitle>
             <CardDescription>Start a new analysis or review pending work</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
@@ -210,16 +222,34 @@ export default function Dashboard() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 text-chart-4" />
-              Important Notice
-            </CardTitle>
+            <CardTitle className="text-lg">Trading Intelligence</CardTitle>
+            <CardDescription>Market analysis and AI-powered signals</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-muted-foreground">
-              This tool generates <strong>directional hypotheses</strong> and <strong>preliminary estimates</strong> based on public data. 
-              All outputs require human consultant validation before client delivery.
-            </p>
+            <div className="flex items-center gap-4 mb-3 text-sm flex-wrap">
+              <div className="flex items-center gap-1">
+                <Search className="h-4 w-4 text-muted-foreground" />
+                <span>{activeTickers.length} tickers</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Activity className="h-4 w-4 text-muted-foreground" />
+                <span>{activeSignals.length} signals</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/trading">
+                <Button data-testid="button-trading-dashboard">
+                  <BarChart3 className="h-4 w-4 mr-2" />
+                  Market Overview
+                </Button>
+              </Link>
+              <Link href="/trading/tickers">
+                <Button variant="outline" data-testid="button-manage-watchlist">
+                  <Search className="h-4 w-4 mr-2" />
+                  Watchlist
+                </Button>
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </div>

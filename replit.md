@@ -1,22 +1,27 @@
-# Consulting Artifact Engine
+# Consulting & Trading Intelligence Platform
 
-AI-powered consulting diagnostic platform using **Langflow multi-agent workflows** to generate hypotheses, value levers, executive insights, and slide outlines from document analysis.
+AI-powered multi-service platform combining **consulting diagnostics** and **trading intelligence**. Uses **Langflow multi-agent workflows** for consulting and **RAG-based financial analysis** with local Llama models for trading.
 
 ## Overview
 
-This platform helps consulting teams compress discovery time for engagements by analyzing public data (annual reports, investor decks) in "pre-diagnostic" mode. The system uses **Langflow AI agents** that communicate with each other to generate:
+This platform serves two intelligence modules:
 
-- **Hypotheses** with confidence scores and supporting evidence
-- **Value Levers** with impact ranges and implementation complexity
-- **Executive Summaries** synthesizing key findings
-- **Slide Outlines** for client presentations
-- **Evidence Maps** linking insights to source documents
+### Consulting Intelligence
+- Analyzes public data (annual reports, investor decks) in "pre-diagnostic" mode
+- Generates **hypotheses**, **value levers**, **executive summaries**, **slide outlines**, and **evidence maps**
+- Uses Langflow AI agents for multi-agent orchestration
+
+### Trading Intelligence
+- Pulls financial data (income statements, balance sheets, ratios, earnings, prices) via FMP API
+- RAG pattern feeds financial data as context to local Llama models for analysis
+- Tracks AI-generated trading signals with entry/target/stop levels
+- Interactive Brokers integration for order execution
 
 ## Project Architecture
 
 ### Frontend (React + Vite)
 - `client/src/pages/` - Main application pages
-  - `dashboard.tsx` - Overview with stats and recent projects
+  - `dashboard.tsx` - Unified overview with consulting + trading stats
   - `projects-list.tsx` - Project listing with filters
   - `project-new.tsx` - Multi-step project creation wizard
   - `project-detail.tsx` - Project overview with documents, runs, artifacts
@@ -24,8 +29,11 @@ This platform helps consulting teams compress discovery time for engagements by 
   - `run-progress.tsx` - Real-time analysis progress tracking
   - `langflow.tsx` - Langflow agent workflow management
   - `openclaw.tsx` - OpenClaw messaging integration management
+  - `trading-dashboard.tsx` - Trading Intelligence overview with AI analysis
+  - `tickers.tsx` - Watchlist management (add/remove tickers, pull data)
+  - `trading-orders.tsx` - Trading signals and IBKR order tracking
 - `client/src/components/` - Reusable components
-  - `app-sidebar.tsx` - Navigation sidebar
+  - `app-sidebar.tsx` - Multi-service navigation sidebar (Consulting + Trading sections)
   - `theme-toggle.tsx` - Dark/light mode toggle
   - `ui/` - shadcn/ui component library
 
@@ -34,6 +42,7 @@ This platform helps consulting teams compress discovery time for engagements by 
 - `server/storage.ts` - Database storage layer
 - `server/seed.ts` - Demo data seeding
 - `server/services/google-drive.ts` - Google Drive integration
+- `server/services/fmp.ts` - Financial Modeling Prep API integration
 
 ### Database (PostgreSQL)
 - `shared/schema.ts` - Drizzle ORM schema with:
@@ -42,6 +51,11 @@ This platform helps consulting teams compress discovery time for engagements by 
   - `documents` - Uploaded/linked documents
   - `runs` - Analysis execution records
   - `artifacts` - Generated consulting artifacts
+  - `tickers` - Stock tickers with company metadata
+  - `financial_data` - Financial statements, metrics, ratios (JSONB)
+  - `price_history` - Historical price data
+  - `trading_signals` - AI-generated buy/sell/hold signals
+  - `ibkr_orders` - Interactive Brokers order tracking
 
 ## Key Features
 
@@ -50,6 +64,10 @@ This platform helps consulting teams compress discovery time for engagements by 
 3. **Confidence Scoring**: Each hypothesis and value lever includes AI confidence levels
 4. **Evidence Mapping**: Link insights to specific document sources and pages
 5. **Multi-tenant Architecture**: Built with tenant_id for future scalability
+6. **Financial Data Pipeline**: Pull comprehensive financial data via FMP API
+7. **RAG Financial Analysis**: Feed financial data as context to LLM for analysis
+8. **Trading Signals**: AI-generated buy/sell signals with confidence scores
+9. **IBKR Integration**: Order tracking and execution via Interactive Brokers
 
 ## Running the Application
 
@@ -84,11 +102,36 @@ npm run dev
 - `GET /api/runs/:id/artifact` - Get artifact by run
 - `PATCH /api/artifacts/:id` - Update artifact (human review)
 
+### Tickers (Trading)
+- `GET /api/tickers` - List all watchlist tickers
+- `GET /api/tickers/search?q=` - Search FMP for tickers
+- `GET /api/tickers/:id` - Get ticker details
+- `POST /api/tickers` - Add ticker to watchlist
+- `DELETE /api/tickers/:id` - Remove ticker
+
+### Financial Data
+- `POST /api/tickers/:id/pull-data` - Pull all financial data from FMP
+- `GET /api/tickers/:id/financials` - Get financial data (with optional ?type= filter)
+- `GET /api/tickers/:id/prices` - Get price history
+- `GET /api/tickers/:id/quote` - Get live quote from FMP
+
+### Trading Signals
+- `GET /api/trading/signals` - List all signals
+- `GET /api/tickers/:id/signals` - List signals for ticker
+- `POST /api/trading/signals` - Create signal
+- `POST /api/trading/analyze` - Run AI analysis on tickers
+
+### IBKR Orders
+- `GET /api/trading/orders` - List all orders
+- `POST /api/trading/orders` - Create order
+- `PATCH /api/trading/orders/:id` - Update order status
+
 ## Environment Variables
 
 Required:
 - `DATABASE_URL` - PostgreSQL connection string (auto-configured)
 - `OPENAI_API_KEY` - User's OpenAI API key for AI analysis
+- `FMP_API_KEY` - Financial Modeling Prep API key
 - `SESSION_SECRET` - Session encryption key
 
 ## Langflow Integration

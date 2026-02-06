@@ -1,9 +1,10 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertProjectSchema, insertDocumentSchema, insertRunSchema } from "@shared/schema";
+import { insertProjectSchema, insertDocumentSchema, insertRunSchema, insertTickerSchema, insertTradingSignalSchema, insertIbkrOrderSchema } from "@shared/schema";
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
+import * as fmp from "./services/fmp";
 import { spawn, ChildProcess } from "child_process";
 
 // Track Langflow server process
@@ -697,6 +698,422 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error processing webhook:", error);
       res.status(500).json({ error: "Failed to process webhook" });
+    }
+  });
+
+  // ==================== TICKERS ====================
+
+  app.get("/api/tickers", async (_req: Request, res: Response) => {
+    try {
+      const allTickers = await storage.getAllTickers();
+      res.json(allTickers);
+    } catch (error) {
+      console.error("Error fetching tickers:", error);
+      res.status(500).json({ error: "Failed to fetch tickers" });
+    }
+  });
+
+  app.get("/api/tickers/search", async (req: Request, res: Response) => {
+    try {
+      const query = req.query.q as string;
+      if (!query) return res.status(400).json({ error: "Query parameter 'q' is required" });
+      const results = await fmp.searchTickers(query);
+      res.json(results);
+    } catch (error) {
+      console.error("Error searching tickers:", error);
+      res.status(500).json({ error: "Failed to search tickers" });
+    }
+  });
+
+  app.get("/api/tickers/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const ticker = await storage.getTicker(id);
+      if (!ticker) return res.status(404).json({ error: "Ticker not found" });
+      res.json(ticker);
+    } catch (error) {
+      console.error("Error fetching ticker:", error);
+      res.status(500).json({ error: "Failed to fetch ticker" });
+    }
+  });
+
+  app.post("/api/tickers", async (req: Request, res: Response) => {
+    try {
+      const { symbol } = req.body;
+      if (!symbol) return res.status(400).json({ error: "Symbol is required" });
+
+      const existing = await storage.getTickerBySymbol(symbol);
+      if (existing) return res.status(409).json({ error: "Ticker already exists", ticker: existing });
+
+      let profile: fmp.FMPProfile | null = null;
+      try {
+        profile = await fmp.getCompanyProfile(symbol.toUpperCase());
+      } catch (e) {
+        console.warn(`Could not fetch FMP profile for ${symbol}:`, (e as Error).message);
+      }
+
+      const ticker = await storage.createTicker({
+        symbol: symbol.toUpperCase(),
+        companyName: profile?.companyName || req.body.companyName || symbol.toUpperCase(),
+        exchange: profile?.exchange || null,
+        sector: profile?.sector || null,
+        industry: profile?.industry || null,
+        marketCap: profile?.mktCap || null,
+        price: profile?.price || null,
+        changesPercentage: profile ? parseFloat(profile.changesPercentage) : null,
+        isActive: true,
+        lastDataPull: null,
+      });
+
+      res.status(201).json(ticker);
+    } catch (error) {
+      console.error("Error creating ticker:", error);
+      res.status(500).json({ error: "Failed to create ticker" });
+    }
+  });
+
+  app.delete("/api/tickers/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteTicker(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting ticker:", error);
+      res.status(500).json({ error: "Failed to delete ticker" });
+    }
+  });
+
+  // ==================== FINANCIAL DATA ====================
+
+  app.post("/api/tickers/:id/pull-data", async (req: Request, res: Response) => {
+    try {
+      const tickerId = parseInt(req.params.id);
+      const ticker = await storage.getTicker(tickerId);
+      if (!ticker) return res.status(404).json({ error: "Ticker not found" });
+
+      const data = await fmp.pullAllFinancialData(ticker.symbol);
+
+      await storage.deleteFinancialDataByTicker(tickerId);
+      await storage.deletePriceHistoryByTicker(tickerId);
+
+      if (data.incomeStatements.length > 0) {
+        for (const stmt of data.incomeStatements) {
+          await storage.createFinancialData({
+            tickerId,
+            dataType: "income_statement",
+            period: "annual",
+            fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+            fiscalQuarter: null,
+            data: stmt,
+          });
+        }
+      }
+
+      if (data.balanceSheets.length > 0) {
+        for (const stmt of data.balanceSheets) {
+          await storage.createFinancialData({
+            tickerId,
+            dataType: "balance_sheet",
+            period: "annual",
+            fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+            fiscalQuarter: null,
+            data: stmt,
+          });
+        }
+      }
+
+      if (data.cashFlows.length > 0) {
+        for (const stmt of data.cashFlows) {
+          await storage.createFinancialData({
+            tickerId,
+            dataType: "cash_flow",
+            period: "annual",
+            fiscalYear: stmt.calendarYear || stmt.date?.substring(0, 4),
+            fiscalQuarter: null,
+            data: stmt,
+          });
+        }
+      }
+
+      if (data.keyMetrics.length > 0) {
+        for (const item of data.keyMetrics) {
+          await storage.createFinancialData({
+            tickerId,
+            dataType: "key_metrics",
+            period: "annual",
+            fiscalYear: item.calendarYear || item.date?.substring(0, 4),
+            fiscalQuarter: null,
+            data: item,
+          });
+        }
+      }
+
+      if (data.ratios.length > 0) {
+        for (const item of data.ratios) {
+          await storage.createFinancialData({
+            tickerId,
+            dataType: "ratios",
+            period: "annual",
+            fiscalYear: item.calendarYear || item.date?.substring(0, 4),
+            fiscalQuarter: null,
+            data: item,
+          });
+        }
+      }
+
+      if (data.earnings.length > 0) {
+        for (const item of data.earnings) {
+          await storage.createFinancialData({
+            tickerId,
+            dataType: "earnings",
+            period: null,
+            fiscalYear: item.date?.substring(0, 4) || null,
+            fiscalQuarter: null,
+            data: item,
+          });
+        }
+      }
+
+      for (const p of data.prices) {
+        await storage.createPriceHistory({
+          tickerId,
+          date: p.date,
+          open: p.open,
+          high: p.high,
+          low: p.low,
+          close: p.close,
+          volume: p.volume,
+          adjClose: p.adjClose,
+        });
+      }
+
+      await storage.updateTicker(tickerId, {
+        lastDataPull: new Date(),
+        price: data.profile?.price || ticker.price,
+        marketCap: data.profile?.mktCap || ticker.marketCap,
+        changesPercentage: data.profile ? parseFloat(data.profile.changesPercentage) : ticker.changesPercentage,
+      } as any);
+
+      res.json({
+        success: true,
+        counts: {
+          incomeStatements: data.incomeStatements.length,
+          balanceSheets: data.balanceSheets.length,
+          cashFlows: data.cashFlows.length,
+          keyMetrics: data.keyMetrics.length,
+          ratios: data.ratios.length,
+          earnings: data.earnings.length,
+          priceHistory: data.prices.length,
+        },
+      });
+    } catch (error) {
+      console.error("Error pulling financial data:", error);
+      res.status(500).json({ error: "Failed to pull financial data" });
+    }
+  });
+
+  app.get("/api/tickers/:id/financials", async (req: Request, res: Response) => {
+    try {
+      const tickerId = parseInt(req.params.id);
+      const dataType = req.query.type as string | undefined;
+      const data = await storage.getFinancialDataByTicker(tickerId, dataType);
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching financials:", error);
+      res.status(500).json({ error: "Failed to fetch financials" });
+    }
+  });
+
+  app.get("/api/tickers/:id/prices", async (req: Request, res: Response) => {
+    try {
+      const tickerId = parseInt(req.params.id);
+      const limit = parseInt(req.query.limit as string) || 365;
+      const prices = await storage.getPriceHistory(tickerId, limit);
+      res.json(prices);
+    } catch (error) {
+      console.error("Error fetching prices:", error);
+      res.status(500).json({ error: "Failed to fetch prices" });
+    }
+  });
+
+  app.get("/api/tickers/:id/quote", async (req: Request, res: Response) => {
+    try {
+      const tickerId = parseInt(req.params.id);
+      const ticker = await storage.getTicker(tickerId);
+      if (!ticker) return res.status(404).json({ error: "Ticker not found" });
+      const quote = await fmp.getQuote(ticker.symbol);
+      res.json(quote);
+    } catch (error) {
+      console.error("Error fetching quote:", error);
+      res.status(500).json({ error: "Failed to fetch quote" });
+    }
+  });
+
+  // ==================== TRADING SIGNALS ====================
+
+  app.get("/api/trading/signals", async (_req: Request, res: Response) => {
+    try {
+      const signals = await storage.getAllTradingSignals();
+      res.json(signals);
+    } catch (error) {
+      console.error("Error fetching signals:", error);
+      res.status(500).json({ error: "Failed to fetch signals" });
+    }
+  });
+
+  app.get("/api/tickers/:id/signals", async (req: Request, res: Response) => {
+    try {
+      const tickerId = parseInt(req.params.id);
+      const signals = await storage.getTradingSignalsByTicker(tickerId);
+      res.json(signals);
+    } catch (error) {
+      console.error("Error fetching signals:", error);
+      res.status(500).json({ error: "Failed to fetch signals" });
+    }
+  });
+
+  app.post("/api/trading/signals", async (req: Request, res: Response) => {
+    try {
+      const signal = await storage.createTradingSignal(req.body);
+      res.status(201).json(signal);
+    } catch (error) {
+      console.error("Error creating signal:", error);
+      res.status(500).json({ error: "Failed to create signal" });
+    }
+  });
+
+  // ==================== IBKR ORDERS ====================
+
+  app.get("/api/trading/orders", async (_req: Request, res: Response) => {
+    try {
+      const orders = await storage.getIbkrOrders();
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching orders:", error);
+      res.status(500).json({ error: "Failed to fetch orders" });
+    }
+  });
+
+  app.post("/api/trading/orders", async (req: Request, res: Response) => {
+    try {
+      const order = await storage.createIbkrOrder(req.body);
+      res.status(201).json(order);
+    } catch (error) {
+      console.error("Error creating order:", error);
+      res.status(500).json({ error: "Failed to create order" });
+    }
+  });
+
+  app.patch("/api/trading/orders/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updated = await storage.updateIbkrOrder(id, req.body);
+      if (!updated) return res.status(404).json({ error: "Order not found" });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating order:", error);
+      res.status(500).json({ error: "Failed to update order" });
+    }
+  });
+
+  // ==================== AI ANALYSIS (TRADING) ====================
+
+  app.post("/api/trading/analyze", async (req: Request, res: Response) => {
+    try {
+      const { tickerIds, question } = req.body;
+      if (!tickerIds?.length) return res.status(400).json({ error: "Provide at least one ticker ID" });
+
+      let context = "";
+      for (const tickerId of tickerIds) {
+        const ticker = await storage.getTicker(tickerId);
+        if (!ticker) continue;
+
+        context += `\n\n=== ${ticker.symbol} (${ticker.companyName}) ===\n`;
+        context += `Sector: ${ticker.sector || "N/A"} | Industry: ${ticker.industry || "N/A"}\n`;
+        context += `Price: $${ticker.price || "N/A"} | Market Cap: $${ticker.marketCap ? (ticker.marketCap / 1e9).toFixed(1) + "B" : "N/A"}\n`;
+
+        const financials = await storage.getFinancialDataByTicker(tickerId);
+        const incomeStmts = financials.filter(f => f.dataType === "income_statement").slice(0, 3);
+        const keyMetrics = financials.filter(f => f.dataType === "key_metrics").slice(0, 2);
+        const ratios = financials.filter(f => f.dataType === "ratios").slice(0, 2);
+
+        if (incomeStmts.length > 0) {
+          context += "\nIncome Statements (recent):\n";
+          for (const stmt of incomeStmts) {
+            const d = stmt.data as any;
+            context += `  ${d.date || stmt.fiscalYear}: Revenue=$${(d.revenue/1e6).toFixed(0)}M, Net Income=$${(d.netIncome/1e6).toFixed(0)}M, EPS=$${d.eps}\n`;
+          }
+        }
+
+        if (keyMetrics.length > 0) {
+          context += "\nKey Metrics:\n";
+          for (const m of keyMetrics) {
+            const d = m.data as any;
+            context += `  ${d.date || m.fiscalYear}: P/E=${d.peRatio?.toFixed(1)}, ROE=${(d.roe * 100)?.toFixed(1)}%, Debt/Equity=${d.debtToEquity?.toFixed(2)}\n`;
+          }
+        }
+
+        if (ratios.length > 0) {
+          context += "\nFinancial Ratios:\n";
+          for (const r of ratios) {
+            const d = r.data as any;
+            context += `  ${d.date || r.fiscalYear}: Gross Margin=${(d.grossProfitMargin * 100)?.toFixed(1)}%, Net Margin=${(d.netProfitMargin * 100)?.toFixed(1)}%, Current Ratio=${d.currentRatio?.toFixed(2)}\n`;
+          }
+        }
+
+        const prices = await storage.getPriceHistory(tickerId, 30);
+        if (prices.length > 0) {
+          const latest = prices[0];
+          const oldest = prices[prices.length - 1];
+          context += `\nPrice (30 days): $${oldest?.close?.toFixed(2)} -> $${latest?.close?.toFixed(2)}\n`;
+        }
+      }
+
+      const prompt = question || "Provide a comprehensive analysis of these companies including investment thesis, risks, and trading recommendations.";
+
+      const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
+      let analysis = "";
+
+      try {
+        const ollamaResponse = await fetch(`${OLLAMA_URL}/api/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "llama3.1:8b",
+            prompt: `You are an expert financial analyst and trading advisor. Analyze the following financial data and answer the user's question.\n\nFINANCIAL DATA:\n${context}\n\nUSER QUESTION: ${prompt}\n\nProvide detailed analysis with specific data points, actionable insights, and risk assessment.`,
+            stream: false,
+          }),
+        });
+
+        if (ollamaResponse.ok) {
+          const ollamaData = await ollamaResponse.json() as any;
+          analysis = ollamaData.response;
+        }
+      } catch (e) {
+        // Ollama not available, fall back to OpenAI
+      }
+
+      if (!analysis && process.env.OPENAI_API_KEY) {
+        const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+        const completion = await openai.chat.completions.create({
+          model: "gpt-4o-mini",
+          messages: [
+            { role: "system", content: "You are an expert financial analyst and trading advisor. Provide detailed analysis with specific data points, actionable insights, and risk assessment." },
+            { role: "user", content: `FINANCIAL DATA:\n${context}\n\nQUESTION: ${prompt}` },
+          ],
+          max_tokens: 2000,
+        });
+        analysis = completion.choices[0]?.message?.content || "Unable to generate analysis";
+      }
+
+      if (!analysis) {
+        return res.status(503).json({ error: "No AI model available. Please ensure Ollama is running or OPENAI_API_KEY is set." });
+      }
+
+      res.json({ analysis, tickerIds });
+    } catch (error) {
+      console.error("Error analyzing:", error);
+      res.status(500).json({ error: "Failed to analyze" });
     }
   });
 

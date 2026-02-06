@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, jsonb, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, jsonb, boolean, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -198,7 +198,123 @@ export interface SlideOutline {
   visualSuggestion: string;
 }
 
-// Insert schemas
+// ─────────────────────────────────────────
+// FINANCIAL DATA & TRADING INTELLIGENCE
+// ─────────────────────────────────────────
+
+export const tickers = pgTable("tickers", {
+  id: serial("id").primaryKey(),
+  symbol: varchar("symbol", { length: 20 }).notNull().unique(),
+  companyName: text("company_name"),
+  exchange: text("exchange"),
+  sector: text("sector"),
+  industry: text("industry"),
+  marketCap: real("market_cap"),
+  price: real("price"),
+  changesPercentage: real("changes_percentage"),
+  isActive: boolean("is_active").default(true).notNull(),
+  lastDataPull: timestamp("last_data_pull"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const tickersRelations = relations(tickers, ({ many }) => ({
+  financialData: many(financialData),
+  priceHistory: many(priceHistory),
+  tradingSignals: many(tradingSignals),
+}));
+
+export const financialData = pgTable("financial_data", {
+  id: serial("id").primaryKey(),
+  tickerId: integer("ticker_id").notNull().references(() => tickers.id, { onDelete: "cascade" }),
+  dataType: text("data_type").notNull(),
+  period: text("period"),
+  fiscalYear: text("fiscal_year"),
+  fiscalQuarter: text("fiscal_quarter"),
+  data: jsonb("data").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const financialDataRelations = relations(financialData, ({ one }) => ({
+  ticker: one(tickers, {
+    fields: [financialData.tickerId],
+    references: [tickers.id],
+  }),
+}));
+
+export const priceHistory = pgTable("price_history", {
+  id: serial("id").primaryKey(),
+  tickerId: integer("ticker_id").notNull().references(() => tickers.id, { onDelete: "cascade" }),
+  date: text("date").notNull(),
+  open: real("open"),
+  high: real("high"),
+  low: real("low"),
+  close: real("close"),
+  volume: integer("volume"),
+  adjClose: real("adj_close"),
+});
+
+export const priceHistoryRelations = relations(priceHistory, ({ one }) => ({
+  ticker: one(tickers, {
+    fields: [priceHistory.tickerId],
+    references: [tickers.id],
+  }),
+}));
+
+export const tradingSignals = pgTable("trading_signals", {
+  id: serial("id").primaryKey(),
+  tickerId: integer("ticker_id").notNull().references(() => tickers.id, { onDelete: "cascade" }),
+  signalType: text("signal_type").notNull(),
+  confidence: integer("confidence").default(0),
+  reasoning: text("reasoning"),
+  priceAtSignal: real("price_at_signal"),
+  targetPrice: real("target_price"),
+  stopLoss: real("stop_loss"),
+  timeframe: text("timeframe"),
+  status: text("status").notNull().default("active"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const tradingSignalsRelations = relations(tradingSignals, ({ one }) => ({
+  ticker: one(tickers, {
+    fields: [tradingSignals.tickerId],
+    references: [tickers.id],
+  }),
+}));
+
+export const ibkrOrders = pgTable("ibkr_orders", {
+  id: serial("id").primaryKey(),
+  tickerId: integer("ticker_id").references(() => tickers.id),
+  symbol: varchar("symbol", { length: 20 }).notNull(),
+  orderType: text("order_type").notNull(),
+  side: text("side").notNull(),
+  quantity: integer("quantity").notNull(),
+  limitPrice: real("limit_price"),
+  stopPrice: real("stop_price"),
+  status: text("status").notNull().default("pending"),
+  filledPrice: real("filled_price"),
+  filledQuantity: integer("filled_quantity"),
+  ibkrOrderId: text("ibkr_order_id"),
+  signalId: integer("signal_id").references(() => tradingSignals.id),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const ibkrOrdersRelations = relations(ibkrOrders, ({ one }) => ({
+  ticker: one(tickers, {
+    fields: [ibkrOrders.tickerId],
+    references: [tickers.id],
+  }),
+  signal: one(tradingSignals, {
+    fields: [ibkrOrders.signalId],
+    references: [tradingSignals.id],
+  }),
+}));
+
+// ─────────────────────────────────────────
+// INSERT SCHEMAS
+// ─────────────────────────────────────────
+
 export const insertProjectSchema = createInsertSchema(projects).omit({
   id: true,
   createdAt: true,
@@ -220,7 +336,31 @@ export const insertArtifactSchema = createInsertSchema(artifacts).omit({
   createdAt: true,
 });
 
-// Types
+export const insertTickerSchema = createInsertSchema(tickers).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertFinancialDataSchema = createInsertSchema(financialData).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTradingSignalSchema = createInsertSchema(tradingSignals).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertIbkrOrderSchema = createInsertSchema(ibkrOrders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// ─────────────────────────────────────────
+// TYPES
+// ─────────────────────────────────────────
+
 export type Project = typeof projects.$inferSelect;
 export type InsertProject = z.infer<typeof insertProjectSchema>;
 export type Document = typeof documents.$inferSelect;
@@ -231,3 +371,12 @@ export type Artifact = typeof artifacts.$inferSelect;
 export type InsertArtifact = z.infer<typeof insertArtifactSchema>;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type Ticker = typeof tickers.$inferSelect;
+export type InsertTicker = z.infer<typeof insertTickerSchema>;
+export type FinancialData = typeof financialData.$inferSelect;
+export type InsertFinancialData = z.infer<typeof insertFinancialDataSchema>;
+export type PriceHistory = typeof priceHistory.$inferSelect;
+export type TradingSignal = typeof tradingSignals.$inferSelect;
+export type InsertTradingSignal = z.infer<typeof insertTradingSignalSchema>;
+export type IbkrOrder = typeof ibkrOrders.$inferSelect;
+export type InsertIbkrOrder = z.infer<typeof insertIbkrOrderSchema>;

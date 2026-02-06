@@ -2,12 +2,15 @@ import { useLocation, Link } from "wouter";
 import { 
   LayoutDashboard, 
   FolderKanban, 
-  FileText, 
-  Settings,
+  FileText,
   Zap,
   TrendingUp,
   Workflow,
-  Bot
+  Bot,
+  BarChart3,
+  LineChart,
+  ClipboardList,
+  Search
 } from "lucide-react";
 import {
   Sidebar,
@@ -22,20 +25,20 @@ import {
   SidebarFooter,
 } from "@/components/ui/sidebar";
 
-const navigationItems = [
+const overviewItems = [
   {
     title: "Dashboard",
     url: "/",
     icon: LayoutDashboard,
   },
+];
+
+const consultingItems = [
   {
     title: "Projects",
     url: "/projects",
     icon: FolderKanban,
   },
-];
-
-const workbenchItems = [
   {
     title: "New Analysis",
     url: "/projects/new",
@@ -53,8 +56,31 @@ const workbenchItems = [
   },
 ];
 
+const tradingItems = [
+  {
+    title: "Market Overview",
+    url: "/trading",
+    icon: BarChart3,
+  },
+  {
+    title: "Watchlist",
+    url: "/trading/tickers",
+    icon: Search,
+  },
+  {
+    title: "Orders & Signals",
+    url: "/trading/orders",
+    icon: ClipboardList,
+  },
+];
+
 export function AppSidebar() {
   const [location] = useLocation();
+
+  const isActive = (url: string) => {
+    if (url === "/") return location === "/";
+    return location.startsWith(url);
+  };
 
   return (
     <Sidebar>
@@ -66,10 +92,10 @@ export function AppSidebar() {
             </div>
             <div className="flex flex-col">
               <span className="text-sm font-semibold text-sidebar-foreground">
-                Consulting Engine
+                Artifact Engine
               </span>
               <span className="text-xs text-muted-foreground">
-                AI-Powered Diagnostics
+                AI Intelligence Platform
               </span>
             </div>
           </div>
@@ -78,16 +104,16 @@ export function AppSidebar() {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+          <SidebarGroupLabel>Overview</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {navigationItems.map((item) => (
+              {overviewItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton 
                     asChild 
-                    isActive={location === item.url}
+                    isActive={isActive(item.url)}
                   >
-                    <Link href={item.url} data-testid={`link-nav-${item.title.toLowerCase()}`}>
+                    <Link href={item.url} data-testid={`link-nav-${item.title.toLowerCase().replace(/\s+/g, '-')}`}>
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
                     </Link>
@@ -99,16 +125,37 @@ export function AppSidebar() {
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>Workbench</SidebarGroupLabel>
+          <SidebarGroupLabel>Consulting Intelligence</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {workbenchItems.map((item) => (
+              {consultingItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton 
                     asChild 
-                    isActive={location === item.url}
+                    isActive={isActive(item.url)}
                   >
-                    <Link href={item.url} data-testid={`link-workbench-${item.title.toLowerCase().replace(/\s+/g, '-')}`}>
+                    <Link href={item.url} data-testid={`link-consulting-${item.title.toLowerCase().replace(/\s+/g, '-')}`}>
+                      <item.icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>Trading Intelligence</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {tradingItems.map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton 
+                    asChild 
+                    isActive={isActive(item.url)}
+                  >
+                    <Link href={item.url} data-testid={`link-trading-${item.title.toLowerCase().replace(/\s+/g, '-')}`}>
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
                     </Link>
@@ -123,7 +170,7 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border p-4">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <FileText className="h-3 w-3" />
-          <span>Pre-diagnostic MVP</span>
+          <span>Multi-Service Platform</span>
         </div>
       </SidebarFooter>
     </Sidebar>
