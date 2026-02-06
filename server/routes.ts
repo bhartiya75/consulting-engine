@@ -364,6 +364,18 @@ export async function registerRoutes(
   // Start Langflow server
   app.post("/api/langflow/start", async (req: Request, res: Response) => {
     try {
+      // In Docker mode, Langflow runs as a separate container
+      if (process.env.LANGFLOW_DOCKER_MODE === "true") {
+        const isHealthy = await langflow.checkHealth();
+        return res.json({ 
+          success: true, 
+          message: isHealthy 
+            ? "Langflow is running as a Docker service" 
+            : "Langflow Docker container is not responding. Check 'docker compose logs langflow'",
+          dockerMode: true,
+        });
+      }
+
       // Check if already running
       if (langflowProcess && !langflowProcess.killed) {
         return res.json({ success: true, message: "Langflow server is already running" });
@@ -424,6 +436,15 @@ export async function registerRoutes(
   // Stop Langflow server
   app.post("/api/langflow/stop", async (req: Request, res: Response) => {
     try {
+      // In Docker mode, Langflow is managed by Docker Compose
+      if (process.env.LANGFLOW_DOCKER_MODE === "true") {
+        return res.json({ 
+          success: false, 
+          message: "Langflow runs as a Docker service. Use 'docker compose stop langflow' to stop it.",
+          dockerMode: true,
+        });
+      }
+
       if (!langflowProcess || langflowProcess.killed) {
         return res.json({ success: true, message: "Langflow server is not running" });
       }
@@ -492,6 +513,23 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error executing flow:", error);
       res.status(500).json({ error: "Failed to execute flow" });
+    }
+  });
+
+  // ==================== OLLAMA ====================
+
+  // Check Ollama health and list models
+  app.get("/api/ollama/health", async (req: Request, res: Response) => {
+    try {
+      const isHealthy = await checkOllamaHealth();
+      const models = isHealthy ? await getOllamaModels() : [];
+      res.json({
+        status: isHealthy ? "running" : "stopped",
+        url: OLLAMA_URL,
+        models,
+      });
+    } catch (error) {
+      res.json({ status: "stopped", models: [] });
     }
   });
 
@@ -675,8 +713,93 @@ const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY 
 });
 
+// Ollama URL for local model inference
+const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
+
+// Check if Ollama is available
+async function checkOllamaHealth(): Promise<boolean> {
+  try {
+    const response = await fetch(`${OLLAMA_URL}/api/tags`, {
+      method: "GET",
+      signal: AbortSignal.timeout(3000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+// Get available Ollama models
+async function getOllamaModels(): Promise<string[]> {
+  try {
+    const response = await fetch(`${OLLAMA_URL}/api/tags`);
+    if (!response.ok) return [];
+    const data = await response.json();
+    return (data.models || []).map((m: any) => m.name);
+  } catch {
+    return [];
+  }
+}
+
+// Run analysis using local Ollama model
+async function runOllamaAnalysis(input: string, model: string = "llama3.1:8b"): Promise<any> {
+  const response = await fetch(`${OLLAMA_URL}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: "system",
+          content: `You are a consulting analyst. Analyze the provided information and generate:
+1. Key hypotheses with confidence scores (0-100%)
+2. Value levers with impact ranges
+3. A brief executive summary
+
+IMPORTANT: Respond ONLY with valid JSON with keys: hypotheses, valueLevers, executiveSummary`
+        },
+        {
+          role: "user",
+          content: input
+        }
+      ],
+      stream: false,
+      format: "json",
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Ollama request failed: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  const content = data.message?.content || "{}";
+  return JSON.parse(content);
+}
+
 // Quick consulting analysis for webhook calls
+// Tries: 1) Ollama (local, free) 2) OpenAI (cloud, paid)
 async function runConsultingAnalysis(input: string): Promise<any> {
+  // Try local Ollama first (free, no API costs)
+  const ollamaAvailable = await checkOllamaHealth();
+  if (ollamaAvailable) {
+    try {
+      const models = await getOllamaModels();
+      // Prefer larger models for better analysis
+      const preferredModel = models.find(m => m.includes("70b")) 
+        || models.find(m => m.includes("llama")) 
+        || models[0];
+      
+      if (preferredModel) {
+        console.log(`Using local Ollama model: ${preferredModel}`);
+        return await runOllamaAnalysis(input, preferredModel);
+      }
+    } catch (ollamaError) {
+      console.log("Ollama analysis failed, falling back to OpenAI:", ollamaError);
+    }
+  }
+
+  // Fallback to OpenAI
   const response = await openai.chat.completions.create({
     model: "gpt-4o",
     messages: [
@@ -792,20 +915,23 @@ async function runAnalysis(runId: number, projectId: number, mode: string) {
       }
     }
 
-    // Fallback: Direct OpenAI analysis
+    // Fallback: Try Ollama (local) first, then OpenAI
+    const ollamaAvailable = await checkOllamaHealth();
+    const aiSource = ollamaAvailable ? "Ollama (local)" : "OpenAI";
+    
     // Step 2: Generate hypotheses (35%)
     await storage.updateRun(runId, { 
       progress: 35, 
-      progressMessage: "Generating business hypotheses..." 
+      progressMessage: `Generating business hypotheses via ${aiSource}...` 
     });
 
     // Step 3: Identify value levers (55%)
     await storage.updateRun(runId, { 
       progress: 55, 
-      progressMessage: "Identifying value levers..." 
+      progressMessage: `Identifying value levers via ${aiSource}...` 
     });
 
-    // Call OpenAI for comprehensive analysis
+    // Call AI for comprehensive analysis
     const analysisPrompt = `You are a senior management consultant analyzing company documents for a pre-diagnostic assessment.
 
 COMPANY: ${project?.clientName || "Unknown"}
@@ -893,17 +1019,67 @@ Generate a comprehensive consulting diagnostic with the following structure (res
 Generate 4-6 hypotheses, 4-6 value levers, 8-10 evidence items, and a 10-slide outline.
 Focus on actionable, evidence-based insights appropriate for a consulting engagement.`;
 
-    const completion = await openai.chat.completions.create({
-      model: "gpt-4o",
-      messages: [
-        { role: "system", content: "You are an expert management consultant. Always respond with valid JSON only, no markdown formatting." },
-        { role: "user", content: analysisPrompt }
-      ],
-      response_format: { type: "json_object" },
-      max_completion_tokens: 4096,
-    });
-
-    const analysisResult = JSON.parse(completion.choices[0]?.message?.content || "{}");
+    let analysisResult: any;
+    
+    if (ollamaAvailable) {
+      // Try Ollama first (free, local)
+      try {
+        const models = await getOllamaModels();
+        const preferredModel = models.find(m => m.includes("70b")) 
+          || models.find(m => m.includes("llama")) 
+          || models[0];
+        
+        if (preferredModel) {
+          console.log(`Running analysis with local Ollama model: ${preferredModel}`);
+          const ollamaResponse = await fetch(`${OLLAMA_URL}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: preferredModel,
+              messages: [
+                { role: "system", content: "You are an expert management consultant. Always respond with valid JSON only, no markdown formatting." },
+                { role: "user", content: analysisPrompt }
+              ],
+              stream: false,
+              format: "json",
+            }),
+          });
+          
+          if (ollamaResponse.ok) {
+            const ollamaData = await ollamaResponse.json();
+            analysisResult = JSON.parse(ollamaData.message?.content || "{}");
+          } else {
+            throw new Error("Ollama response not OK");
+          }
+        } else {
+          throw new Error("No Ollama models available");
+        }
+      } catch (ollamaErr) {
+        console.log("Ollama analysis failed, falling back to OpenAI:", ollamaErr);
+        const completion = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            { role: "system", content: "You are an expert management consultant. Always respond with valid JSON only, no markdown formatting." },
+            { role: "user", content: analysisPrompt }
+          ],
+          response_format: { type: "json_object" },
+          max_completion_tokens: 4096,
+        });
+        analysisResult = JSON.parse(completion.choices[0]?.message?.content || "{}");
+      }
+    } else {
+      // Use OpenAI directly
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          { role: "system", content: "You are an expert management consultant. Always respond with valid JSON only, no markdown formatting." },
+          { role: "user", content: analysisPrompt }
+        ],
+        response_format: { type: "json_object" },
+        max_completion_tokens: 4096,
+      });
+      analysisResult = JSON.parse(completion.choices[0]?.message?.content || "{}");
+    }
 
     // Step 4: Create executive summary (75%)
     await storage.updateRun(runId, { 

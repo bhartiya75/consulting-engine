@@ -113,7 +113,7 @@ Agents communicate with each other in a coordinated workflow:
 4. **Executive Synthesizer Agent** - Creates summaries and presentation outlines
 5. **Orchestrator Agent** - Coordinates all agents and compiles final output
 
-All agents use OpenAI API internally for reasoning.
+Agents use OpenAI API or local Ollama models (Llama) for reasoning.
 
 ### Langflow API Endpoints
 
@@ -151,8 +151,51 @@ Set `OPENCLAW_WEBHOOK_SECRET` environment variable to secure the webhook endpoin
 - `value-lever-identifier` - Identify value levers
 - `executive-synthesizer` - Create executive summaries
 
+## Ollama Integration (Local LLMs)
+
+The platform supports running local AI models via Ollama for zero-cost analysis.
+
+### Ollama API Endpoints
+
+- `GET /api/ollama/health` - Check Ollama status and list available models
+
+### AI Model Priority
+
+When running analysis, the system tries models in this order:
+1. **Ollama (local)** - Free, private, no API costs
+2. **OpenAI (cloud)** - Fallback when Ollama is unavailable
+
+### Supported Models
+
+- Llama 3.1 70B (recommended for Mac Studio with 96GB)
+- Llama 3.1 8B (lighter alternative)
+- DeepSeek, Mistral, and other Ollama-compatible models
+
+## Docker Deployment
+
+### Files
+
+- `Dockerfile` - Multi-stage build for the Node.js app
+- `docker-compose.yml` - Orchestrates all services (app, PostgreSQL, Langflow, Ollama, Cloudflare Tunnel)
+- `.env.example` - Environment variable template
+- `deploy.sh` - One-command deployment script
+- `DEPLOYMENT.md` - Full deployment guide for Mac Studio
+
+### Services
+
+- `app` - Consulting platform (port 5000)
+- `db` - PostgreSQL database (port 5432)
+- `langflow` - Langflow agent workflows (port 7860)
+- `ollama` - Local LLM inference (port 11434)
+- `cloudflared` - Cloudflare Tunnel for remote access
+
 ## Recent Changes
 
+- **Feb 2026**: Added Docker deployment for Mac Studio private cloud
+- Dockerfile and docker-compose.yml with all services
+- Ollama integration for local Llama models (zero API costs)
+- Cloudflare Tunnel for remote access
+- Deploy script and comprehensive deployment guide
 - **Feb 2026**: Added OpenClaw messaging platform integration
 - OpenClaw gateway for Discord/Telegram/WhatsApp/Slack connectivity
 - Webhook endpoint for triggering Langflow analysis from messaging
