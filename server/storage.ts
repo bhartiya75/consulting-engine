@@ -37,6 +37,7 @@ export interface IStorage {
   createTradingSignal(signal: InsertTradingSignal): Promise<TradingSignal>;
   updateTradingSignal(id: number, updates: Partial<InsertTradingSignal>): Promise<TradingSignal | undefined>;
 
+  getIbkrOrder(id: number): Promise<IbkrOrder | undefined>;
   getIbkrOrders(limit?: number): Promise<IbkrOrder[]>;
   createIbkrOrder(order: InsertIbkrOrder): Promise<IbkrOrder>;
   updateIbkrOrder(id: number, updates: Partial<InsertIbkrOrder>): Promise<IbkrOrder | undefined>;
@@ -163,6 +164,11 @@ export class DatabaseStorage implements IStorage {
       .where(eq(tradingSignals.id, id))
       .returning();
     return updated || undefined;
+  }
+
+  async getIbkrOrder(id: number): Promise<IbkrOrder | undefined> {
+    const [order] = await db.select().from(ibkrOrders).where(eq(ibkrOrders.id, id));
+    return order || undefined;
   }
 
   async getIbkrOrders(limit = 50): Promise<IbkrOrder[]> {

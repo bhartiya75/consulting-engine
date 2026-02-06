@@ -8,6 +8,7 @@ import * as fmp from "./services/fmp";
 import { runMultiAgentAnalysis } from "./services/agents/orchestrator";
 import { runScreener } from "./services/screener";
 import { spawn, ChildProcess, execSync } from "child_process";
+import { checkIbkrStatus, placeIbkrOrder, getIbkrPositions, cancelIbkrOrder } from "./services/ibkr";
 
 let langflowProcess: ChildProcess | null = null;
 let langflowStarting = false;
@@ -924,6 +925,138 @@ export async function registerRoutes(
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Failed to delete screener run" });
+    }
+  });
+
+  // ==================== DAY TRADING ====================
+
+  const morningScanSchema = z.object({
+    exchange: z.string().optional(),
+    sector: z.string().optional(),
+    marketCapMoreThan: z.number().optional(),
+    limit: z.number().min(5).max(100).optional(),
+  });
+
+  app.post("/api/day-trading/morning-scan", validateBody(morningScanSchema), async (req: Request, res: Response) => {
+    try {
+      const body = req.body;
+      const today = new Date().toLocaleDateString();
+      const filters = {
+        exchange: body.exchange || "NYSE",
+        sector: body.sector,
+        marketCapMoreThan: body.marketCapMoreThan || 10000000000,
+        limit: body.limit || 15,
+      };
+
+      const run = await storage.createScreenerRun({
+        name: `Morning Scan ${today}`,
+        status: "pending",
+        filters,
+        totalStocks: 0,
+        processedStocks: 0,
+        topBuyCount: 0,
+        topSellCount: 0,
+      });
+
+      runScreener(run.id, filters).catch(err => {
+        console.error(`Morning scan ${run.id} background error:`, err);
+      });
+
+      res.json(run);
+    } catch (error) {
+      console.error("Morning scan error:", error);
+      res.status(500).json({ error: "Failed to start morning scan" });
+    }
+  });
+
+  app.get("/api/day-trading/ibkr/status", async (_req: Request, res: Response) => {
+    try {
+      const status = await checkIbkrStatus();
+      res.json(status);
+    } catch (error) {
+      console.error("Error checking IBKR status:", error);
+      res.status(500).json({ error: "Failed to check IBKR status" });
+    }
+  });
+
+  const placeOrderSchema = z.object({
+    symbol: z.string().min(1),
+    side: z.enum(["BUY", "SELL"]),
+    quantity: z.number().int().positive(),
+    orderType: z.enum(["MKT", "LMT", "STP"]),
+    limitPrice: z.number().positive().optional(),
+    stopPrice: z.number().positive().optional(),
+    tickerId: z.number().int().optional(),
+    signalId: z.number().int().optional(),
+  });
+
+  app.post("/api/day-trading/place-order", validateBody(placeOrderSchema), async (req: Request, res: Response) => {
+    try {
+      const { symbol, side, quantity, orderType, limitPrice, stopPrice, tickerId, signalId } = req.body;
+
+      const ibkrResult = await placeIbkrOrder({ symbol, side, quantity, orderType, limitPrice, stopPrice });
+
+      const order = await storage.createIbkrOrder({
+        symbol: symbol.toUpperCase(),
+        side,
+        quantity,
+        orderType,
+        limitPrice: limitPrice || null,
+        stopPrice: stopPrice || null,
+        tickerId: tickerId || null,
+        signalId: signalId || null,
+        ibkrOrderId: ibkrResult.orderId || null,
+        status: ibkrResult.orderId ? "submitted" : "error",
+        filledPrice: null,
+        filledQuantity: null,
+        notes: ibkrResult.status,
+      });
+
+      res.status(201).json(order);
+    } catch (error) {
+      console.error("Error placing order:", error);
+      res.status(500).json({ error: "Failed to place order" });
+    }
+  });
+
+  app.get("/api/day-trading/positions", async (_req: Request, res: Response) => {
+    try {
+      const positions = await getIbkrPositions();
+      res.json(positions);
+    } catch (error) {
+      console.error("Error fetching positions:", error);
+      res.status(500).json({ error: "Failed to fetch positions" });
+    }
+  });
+
+  const cancelOrderSchema = z.object({
+    orderId: z.number().int().positive(),
+  });
+
+  app.post("/api/day-trading/cancel-order", validateBody(cancelOrderSchema), async (req: Request, res: Response) => {
+    try {
+      const { orderId } = req.body;
+
+      const order = await storage.getIbkrOrder(orderId);
+      if (!order) {
+        return res.status(404).json({ error: "Order not found" });
+      }
+
+      if (!order.ibkrOrderId) {
+        return res.status(400).json({ error: "Order has no IBKR order ID" });
+      }
+
+      const cancelResult = await cancelIbkrOrder(order.ibkrOrderId);
+
+      const updated = await storage.updateIbkrOrder(orderId, {
+        status: "cancelled",
+        notes: cancelResult.message,
+      });
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error cancelling order:", error);
+      res.status(500).json({ error: "Failed to cancel order" });
     }
   });
 
