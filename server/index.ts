@@ -59,13 +59,8 @@ app.use((req, res, next) => {
   next();
 });
 
-import { seedDatabase } from "./seed";
-
 (async () => {
   await registerRoutes(httpServer, app);
-  
-  // Seed database with demo data (only runs if empty)
-  await seedDatabase();
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

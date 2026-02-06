@@ -133,6 +133,58 @@ Now access from anywhere:
 - `https://consulting.yourdomain.com`
 - `https://langflow.yourdomain.com`
 
+## Auto-Sync with Replit (Recommended)
+
+Keep your Mac Studio automatically in sync with changes you make on Replit. Updates are pulled and deployed automatically - no manual steps needed.
+
+### Option A: Git-Based Sync (Recommended)
+
+If you cloned the project from Git:
+
+```bash
+# Set up a cron job to check for updates every 5 minutes
+chmod +x auto-update.sh
+crontab -e
+```
+
+Add this line to your crontab:
+```
+*/5 * * * * /path/to/your/project/auto-update.sh
+```
+
+Replace `/path/to/your/project` with the actual path (e.g., `~/projects/consulting-engine`).
+
+### Option B: Manual Sync
+
+If you prefer manual control:
+
+```bash
+./manage.sh update
+```
+
+### Checking Sync Status
+
+```bash
+# View auto-update logs
+cat auto-update.log
+
+# Check last update time
+tail -5 auto-update.log
+
+# Stop auto-sync (remove the cron job)
+crontab -e   # then delete the auto-update line
+```
+
+### How It Works
+
+1. Every 5 minutes, the script checks if new code is available
+2. If changes are found, it pulls the latest code
+3. Rebuilds and restarts only the app container (database and AI models stay running)
+4. Logs all activity to `auto-update.log`
+5. Uses a lock file to prevent overlapping updates
+
+Your database, AI models, and settings (.env) are never touched during updates.
+
 ## Auto-Start on Boot
 
 Make everything start automatically when your Mac Studio powers on:

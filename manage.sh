@@ -212,6 +212,52 @@ cmd_tunnel() {
     fi
 }
 
+cmd_autosync() {
+    local action=${1:-"status"}
+    case "$action" in
+        on)
+            echo -e "  ${BOLD}Setting up auto-sync...${NC}"
+            chmod +x "$PROJECT_DIR/auto-update.sh"
+            local cron_line="*/5 * * * * $PROJECT_DIR/auto-update.sh"
+            (crontab -l 2>/dev/null | grep -v "auto-update.sh"; echo "$cron_line") | crontab -
+            echo -e "  ${GREEN}●${NC} Auto-sync enabled (checks every 5 minutes)"
+            echo "    View logs: cat auto-update.log"
+            ;;
+        off)
+            (crontab -l 2>/dev/null | grep -v "auto-update.sh") | crontab -
+            echo -e "  ${YELLOW}●${NC} Auto-sync disabled"
+            ;;
+        status)
+            if crontab -l 2>/dev/null | grep -q "auto-update.sh"; then
+                echo -e "  ${GREEN}●${NC} Auto-sync is ${GREEN}enabled${NC}"
+            else
+                echo -e "  ${YELLOW}●${NC} Auto-sync is ${YELLOW}disabled${NC}"
+                echo "    Enable with: ./manage.sh autosync on"
+            fi
+            if [ -f "$PROJECT_DIR/auto-update.log" ]; then
+                echo ""
+                echo -e "  ${BOLD}Recent sync activity:${NC}"
+                tail -5 "$PROJECT_DIR/auto-update.log" | while read line; do
+                    echo "    $line"
+                done
+            fi
+            ;;
+        logs)
+            if [ -f "$PROJECT_DIR/auto-update.log" ]; then
+                echo -e "  ${BOLD}Auto-sync log:${NC}"
+                echo ""
+                tail -20 "$PROJECT_DIR/auto-update.log"
+            else
+                echo "  No sync log found yet."
+            fi
+            ;;
+        *)
+            echo -e "  ${RED}Unknown autosync action: $action${NC}"
+            echo "  Usage: ./manage.sh autosync [on|off|status|logs]"
+            ;;
+    esac
+}
+
 cmd_help() {
     print_header
     echo ""
@@ -232,12 +278,16 @@ cmd_help() {
     echo "    backup              Backup the database"
     echo "    restore <file>      Restore database from backup"
     echo ""
-    echo -e "  ${BOLD}Maintenance:${NC}"
-    echo "    update              Update app and services"
+    echo -e "  ${BOLD}Sync & Maintenance:${NC}"
+    echo "    autosync [on|off]   Enable/disable auto-sync with Replit"
+    echo "    autosync status     Check auto-sync status"
+    echo "    autosync logs       View sync logs"
+    echo "    update              Manual update (pull + rebuild)"
     echo "    tunnel [token]      Setup Cloudflare Tunnel for remote access"
     echo ""
     echo -e "  ${BOLD}Examples:${NC}"
     echo "    ./manage.sh status"
+    echo "    ./manage.sh autosync on"
     echo "    ./manage.sh logs app"
     echo "    ./manage.sh pull llama3.1:70b"
     echo "    ./manage.sh backup"
@@ -256,6 +306,7 @@ case "${1:-help}" in
     backup)     cmd_backup ;;
     restore)    cmd_restore "$2" ;;
     update)     cmd_update ;;
+    autosync)   cmd_autosync "$2" ;;
     tunnel)     cmd_tunnel "$2" ;;
     help|--help|-h) cmd_help ;;
     *)

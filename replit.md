@@ -239,11 +239,17 @@ When `LANGFLOW_DOCKER_MODE=true` (set automatically in Docker), Langflow start/s
 
 ## Recent Changes
 
+- **Feb 2026**: Added auto-sync between Replit and Mac Studio Docker
+  - `auto-update.sh` script with Git-based auto-pull and Docker rebuild
+  - `./manage.sh autosync on/off/status/logs` commands
+  - Cron job setup for automatic 5-minute sync intervals
+  - Safe stash/pop handling for local changes
+  - Removed demo seed data and disabled seed script
 - **Feb 2026**: Added Docker deployment for Mac Studio private cloud
-- Dockerfile and docker-compose.yml with all services
-- Ollama integration for local Llama models (zero API costs)
-- Cloudflare Tunnel for remote access
-- Deploy script and comprehensive deployment guide
+  - Dockerfile and docker-compose.yml with all services
+  - Ollama integration for local Llama models (zero API costs)
+  - Cloudflare Tunnel for remote access
+  - Deploy script and comprehensive deployment guide
 - **Feb 2026**: Added OpenClaw messaging platform integration
 - OpenClaw gateway for Discord/Telegram/WhatsApp/Slack connectivity
 - Webhook endpoint for triggering Langflow analysis from messaging
